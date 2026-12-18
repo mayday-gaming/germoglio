@@ -1,6 +1,7 @@
 import type { TerrainKind } from '../../world/island';
 
-export type SeedKind = 'stone' | 'wood' | 'moss' | 'glass' | 'water';
+export type SeedKind =
+  'stone' | 'wood' | 'moss' | 'glass' | 'water' | 'bell' | 'mill' | 'lighthouse';
 
 export interface SeedDef {
   kind: SeedKind;
@@ -22,6 +23,8 @@ export interface SeedDef {
   wetness?: [number, number, number, number];
   /** Mature plants may sow copies of themselves nearby (moss). */
   spreads?: boolean;
+  /** Rare seeds are found only through pollen of special combinations. */
+  rare?: boolean;
 }
 
 const LAND: TerrainKind[] = ['sand', 'grass', 'meadow', 'rock', 'snow'];
@@ -36,7 +39,7 @@ export const SEEDS: Record<SeedKind, SeedDef> = {
     thirst: 0.2,
     soil: LAND,
     hue: 30,
-    reward: 2,
+    reward: 1,
   },
   wood: {
     kind: 'wood',
@@ -46,7 +49,7 @@ export const SEEDS: Record<SeedKind, SeedDef> = {
     thirst: 0.45,
     soil: ['sand', 'grass', 'meadow', 'rock'],
     hue: 24,
-    reward: 2,
+    reward: 1,
   },
   moss: {
     kind: 'moss',
@@ -56,7 +59,7 @@ export const SEEDS: Record<SeedKind, SeedDef> = {
     thirst: 0.6,
     soil: ['grass', 'meadow'],
     hue: 110,
-    reward: 2,
+    reward: 1,
     spreads: true,
   },
   glass: {
@@ -67,7 +70,7 @@ export const SEEDS: Record<SeedKind, SeedDef> = {
     thirst: 0.3,
     soil: ['sand', 'grass', 'meadow', 'rock', 'snow'],
     hue: 185,
-    reward: 2,
+    reward: 1,
   },
   water: {
     kind: 'water',
@@ -80,14 +83,60 @@ export const SEEDS: Record<SeedKind, SeedDef> = {
     reward: 1,
     wetness: [0.05, 0.25, 0.35, 0.45],
   },
+  bell: {
+    kind: 'bell',
+    name: 'Campana',
+    stages: ['Germoglio di campana', 'Base del campanile', 'Campanile', 'Campanile con campana'],
+    stageTime: 24,
+    thirst: 0.2,
+    soil: ['sand', 'grass', 'meadow', 'rock'],
+    hue: 44,
+    reward: 0,
+    rare: true,
+  },
+  mill: {
+    kind: 'mill',
+    name: 'Mulino',
+    stages: ['Germoglio di mulino', 'Torretta di legno', 'Mulino', 'Mulino a vento'],
+    stageTime: 22,
+    thirst: 0.35,
+    soil: ['sand', 'grass', 'meadow'],
+    hue: 14,
+    reward: 0,
+    rare: true,
+  },
+  lighthouse: {
+    kind: 'lighthouse',
+    name: 'Faro',
+    stages: ['Germoglio di faro', 'Basamento', 'Torre a strisce', 'Faro'],
+    stageTime: 26,
+    thirst: 0.15,
+    soil: ['sand', 'grass', 'rock'],
+    hue: 0,
+    reward: 0,
+    rare: true,
+  },
 };
 
-export const SEED_ORDER: SeedKind[] = ['stone', 'wood', 'moss', 'glass', 'water'];
+export const SEED_ORDER: SeedKind[] = [
+  'stone',
+  'wood',
+  'moss',
+  'glass',
+  'water',
+  'bell',
+  'mill',
+  'lighthouse',
+];
+export const BASE_SEEDS: SeedKind[] = ['stone', 'wood', 'moss', 'glass', 'water'];
 export const STARTING_POUCH: Record<SeedKind, number> = {
   stone: 4,
   wood: 4,
   moss: 4,
   glass: 3,
   water: 3,
+  bell: 0,
+  mill: 0,
+  lighthouse: 0,
 };
 export const MAX_STAGE = 3;
