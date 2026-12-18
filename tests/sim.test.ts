@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { SEEDS, type SeedKind } from '../src/sim/data/seeds';
 import { Sim } from '../src/sim/sim';
-import { generateIsland, isWater, tileAt } from '../src/world/island';
+import { isWater, tileAt } from '../src/world/island';
+import { createWorld } from '../src/world/world';
 
-const island = generateIsland('K7Q2-9XMB');
+const island = createWorld('K7Q2-9XMB');
 
 /** Land tiles that accept a given seed, sorted for stable tests. */
 function spots(kind: SeedKind) {
@@ -22,7 +23,7 @@ const run = (sim: Sim, seconds: number) => {
 
 describe('simulation', () => {
   it('plants only on valid, free soil and spends seeds', () => {
-    const sim = new Sim(island);
+    const sim = new Sim(createWorld('K7Q2-9XMB'));
     const [x, y] = spots('moss')[0]!;
     const before = sim.pouch.moss;
     expect(sim.plant(x, y, 'moss')).toBe('ok');
@@ -34,7 +35,7 @@ describe('simulation', () => {
   });
 
   it('grows plants through all stages and gives seeds back', () => {
-    const sim = new Sim(island);
+    const sim = new Sim(createWorld('K7Q2-9XMB'));
     const [x, y] = spots('water')[10]!;
     sim.plant(x, y, 'water');
     run(sim, 60);
@@ -45,8 +46,8 @@ describe('simulation', () => {
 
   it('grows faster with water', () => {
     const [x, y] = spots('moss')[20]!;
-    const dry = new Sim(island);
-    const wet = new Sim(island);
+    const dry = new Sim(createWorld('K7Q2-9XMB'));
+    const wet = new Sim(createWorld('K7Q2-9XMB'));
     dry.plant(x, y, 'moss');
     wet.plant(x, y, 'moss');
     for (let i = 0; i < 200; i++) {
@@ -61,8 +62,8 @@ describe('simulation', () => {
 
   it('watering raises moisture, which then fades', () => {
     // Compared with an untouched twin, so rain and seasons don't matter.
-    const sim = new Sim(island);
-    const twin = new Sim(island);
+    const sim = new Sim(createWorld('K7Q2-9XMB'));
+    const twin = new Sim(createWorld('K7Q2-9XMB'));
     const [x, y] = spots('stone')[5]!;
     const i = sim.idx(x, y);
     sim.water(x, y);
@@ -82,23 +83,23 @@ describe('simulation', () => {
       run(sim, 240);
       return sim.save();
     };
-    expect(script(new Sim(island))).toEqual(script(new Sim(island)));
+    expect(script(new Sim(createWorld('K7Q2-9XMB')))).toEqual(script(new Sim(createWorld('K7Q2-9XMB'))));
   });
 
   it('round-trips through save and load', () => {
-    const a = new Sim(island);
+    const a = new Sim(createWorld('K7Q2-9XMB'));
     const [x, y] = spots('wood')[3]!;
     a.plant(x, y, 'wood');
     a.water(x, y);
     run(a, 30);
-    const b = new Sim(island);
+    const b = new Sim(createWorld('K7Q2-9XMB'));
     expect(b.load(JSON.parse(JSON.stringify(a.save())))).toBe(true);
     expect(b.plants.get(b.idx(x, y))).toEqual(a.plants.get(a.idx(x, y)));
     expect(b.pouch).toEqual(a.pouch);
   });
 
   it('lets mature moss sow itself nearby, but not forever', () => {
-    const sim = new Sim(island);
+    const sim = new Sim(createWorld('K7Q2-9XMB'));
     const [x, y] = spots('moss')[40]!;
     sim.plant(x, y, 'moss');
     for (let k = 0; k < 30; k++) {

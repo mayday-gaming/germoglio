@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Sim, plantName } from '../src/sim/sim';
-import { generateIsland, isWater, tileAt, type Island } from '../src/world/island';
+import { isWater, tileAt } from '../src/world/island';
+import { createWorld, type World } from '../src/world/world';
 
 const run = (sim: Sim, seconds: number) => {
   for (let i = 0; i < seconds * 20; i++) sim.step(0.05);
@@ -19,7 +20,7 @@ const rich = (sim: Sim) => {
 };
 
 /** A row of `len` flat land tiles of the same level along u, with grass so anything grows. */
-function flatRow(island: Island, len: number): [number, number] {
+function flatRow(island: World, len: number): [number, number] {
   for (let y = 2; y < island.size - 2; y++)
     for (let x = 2; x < island.size - len - 2; x++) {
       const t0 = tileAt(island, x, y)!;
@@ -35,9 +36,9 @@ function flatRow(island: Island, len: number): [number, number] {
   throw new Error('no flat row');
 }
 
-function findIsland(pred: (i: Island) => boolean) {
+function findIsland(pred: (i: World) => boolean) {
   for (let s = 0; s < 400; s++) {
-    const isl = generateIsland(`TEST-${s}`);
+    const isl = createWorld(`TEST-${s}`);
     if (pred(isl)) return isl;
   }
   throw new Error('no island');
@@ -87,7 +88,7 @@ describe('neighbour combinations', () => {
 });
 
 describe('stacking', () => {
-  const island = generateIsland('K7Q2-9XMB');
+  const island = createWorld('K7Q2-9XMB');
   const [x, y] = flatRow(island, 1);
 
   it('needs a mature base', () => {
@@ -125,7 +126,7 @@ describe('stacking', () => {
 describe('water crossings', () => {
   it('allows bridges only on shallow water between banks', () => {
     for (let s = 0; s < 40; s++) {
-      const island = generateIsland(`BRIDGE-${s}`);
+      const island = createWorld(`BRIDGE-${s}`);
       const sim = new Sim(island);
       rich(sim);
       for (let y = 1; y < island.size - 1; y++)
@@ -148,7 +149,7 @@ describe('water crossings', () => {
   });
 
   it('turns a mature house on the shore into a house on a pier', () => {
-    const island = generateIsland('K7Q2-9XMB');
+    const island = createWorld('K7Q2-9XMB');
     const sim = new Sim(island);
     rich(sim);
     for (let y = 1; y < island.size - 1; y++)
@@ -166,7 +167,7 @@ describe('water crossings', () => {
 });
 
 describe('pollen', () => {
-  const island = generateIsland('K7Q2-9XMB');
+  const island = createWorld('K7Q2-9XMB');
   const [x, y] = flatRow(island, 3);
 
   it('appears over mature plants, can be collected, and fades if ignored', () => {

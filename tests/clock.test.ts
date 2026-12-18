@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { clockAt, DAY_SECONDS, SEASON_DAYS, TICKS_PER_SECOND, weatherKind } from '../src/sim/clock';
 import { Sim } from '../src/sim/sim';
-import { generateIsland, isWater, tileAt } from '../src/world/island';
+import { isWater, tileAt } from '../src/world/island';
+import { createWorld } from '../src/world/world';
 
 const T = (seconds: number) => Math.round(seconds * TICKS_PER_SECOND);
 
@@ -35,7 +36,7 @@ describe('world clock', () => {
 });
 
 describe('clock in the simulation', () => {
-  const island = generateIsland('K7Q2-9XMB');
+  const island = createWorld('K7Q2-9XMB');
 
   it('rain makes the land wetter', () => {
     const sim = new Sim(island);

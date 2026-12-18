@@ -1,5 +1,20 @@
 import { hash2, seedFromString } from '../core/rng';
-import { isWater, type Island } from '../world/island';
+import { hash2 as hashXY } from '../core/rng';
+import { BIOMES, type Biome } from '../world/biomes';
+import { isWater } from '../world/island';
+import {
+  biomeFor,
+  CHUNK,
+  chunkKey,
+  chunkRange,
+  chunkXY,
+  frontier,
+  HOME,
+  inWorld,
+  revealChunk,
+  type World,
+} from '../world/world';
+import { revealThreshold, VITALITY } from './data/progress';
 import {
   FORM_NAMES,
   POLLEN_EVERY,
@@ -58,16 +73,45 @@ export type SimEvent =
   | { type: 'collected'; gx: number; gy: number; kind: SeedKind }
   | { type: 'pollenLost'; gx: number; gy: number; kind: SeedKind }
   | { type: 'discovered'; kind: SeedKind }
+  | {
+      type: 'revealed';
+      cx: number;
+      cy: number;
+      biome: Biome;
+      /** Chunks whose tiles changed (the new one and the one the shallows reach). */
+      changed: number[];
+      gift: Partial<Record<SeedKind, number>>;
+    }
   | { type: 'watered'; gx: number; gy: number };
 
 export type PlantResult = 'ok' | 'stack' | 'occupied' | 'water' | 'soil' | 'empty' | 'notReady';
 
+/** A land that appeared, in order, so loading rebuilds the same world. */
+export interface Reveal {
+  key: number;
+  biome: Biome;
+  parent: number;
+}
+
 export interface SimSave {
-  v: 2;
+  v: 3;
   seedCode: string;
   tick: number;
   plants: Plant[];
   pouch: Record<SeedKind, number>;
+  /** Only tiles with noticeable watering: [index, amount]. */
+  wet: [number, number][];
+  pollen: [number, Pollen][];
+  discovered: SeedKind[];
+  reveals: Reveal[];
+}
+
+interface SimSaveV2 {
+  v: 2;
+  seedCode: string;
+  tick: number;
+  plants: Plant[];
+  pouch: Partial<Record<SeedKind, number>>;
   wet: number[];
   pollen: [number, Pollen][];
   discovered: SeedKind[];
@@ -89,6 +133,10 @@ const MOISTURE_EASE = 3; // seconds to settle toward the target moisture
 const WET_HALF_LIFE = 40; // seconds for watering to fade
 const SPREAD_EVERY = 6; // seconds between spread attempts of a mature moss
 const MAX_BRIDGE_REACH = 3; // water tiles a bridge may look across for a bank
+const REVEAL_GAP = 30; // seconds between two new lands, at least
+const MAX_CAUSEWAY = 60; // how far a bridge may follow shallows toward a distant shore
+/** Old saves used a single 44×44 island: it now sits in the home chunk. */
+const OLD_SIZE = 44;
 
 const DIRS = [
   [1, 0],
@@ -138,14 +186,21 @@ export class Sim {
   /** Time, season and weather for the current tick. */
   clock: Clock;
 
-  constructor(readonly island: Island) {
+  /** Lands that appeared, in order. */
+  reveals: Reveal[] = [];
+  private lastRevealTick = -Infinity;
+  /** Persistent scratch buffer for moisture sources (no per-tick allocation). */
+  private source: Float32Array;
+
+  constructor(readonly island: World) {
     this.size = island.size;
     this.seed = seedFromString(island.seedCode);
     const n = this.size * this.size;
     this.moisture = new Float32Array(n);
     this.base = new Float32Array(n);
     this.wet = new Float32Array(n);
-    this.computeBaseMoisture();
+    this.source = new Float32Array(n);
+    for (const key of island.revealed.keys()) this.computeBaseMoisture(key);
     this.moisture.set(this.base);
     this.clock = clockAt(0, this.seed);
   }
@@ -174,39 +229,42 @@ export class Sim {
     return hash2(this.tick, this.salt++, this.seed);
   }
 
-  /** Breadth-first distance from the sea: the coast is damp, the heights are dry. */
-  private computeBaseMoisture() {
-    const n = this.size;
-    const dist = new Int32Array(n * n).fill(-1);
-    const queue: number[] = [];
-    this.island.tiles.forEach((t, i) => {
-      if (isWater(t.kind)) {
-        dist[i] = 0;
-        queue.push(i);
-      }
-    });
+  /** Breadth-first distance from the sea within one chunk: the coast is damp, the heights are dry. */
+  private computeBaseMoisture(key: number) {
+    const [cx, cy] = chunkXY(key);
+    const { x0, y0, x1, y1 } = chunkRange(cx, cy);
+    const dist = new Int32Array(CHUNK * CHUNK).fill(-1);
+    const local = (x: number, y: number) => (y - y0) * CHUNK + (x - x0);
+    const queue: [number, number][] = [];
+    for (let y = y0; y < y1; y++)
+      for (let x = x0; x < x1; x++)
+        if (isWater(this.tileKind(x, y))) {
+          dist[local(x, y)] = 0;
+          queue.push([x, y]);
+        }
     for (let q = 0; q < queue.length; q++) {
-      const i = queue[q]!;
-      const x = i % n;
-      const y = (i / n) | 0;
+      const [x, y] = queue[q]!;
       for (const [dx, dy] of DIRS) {
         const nx = x + dx;
         const ny = y + dy;
-        if (!this.inside(nx, ny)) continue;
-        const j = this.idx(nx, ny);
+        if (nx < x0 || ny < y0 || nx >= x1 || ny >= y1) continue;
+        const j = local(nx, ny);
         if (dist[j]! >= 0) continue;
-        dist[j] = dist[i]! + 1;
-        queue.push(j);
+        dist[j] = dist[local(x, y)]! + 1;
+        queue.push([nx, ny]);
       }
     }
-    this.island.tiles.forEach((t, i) => {
-      if (isWater(t.kind)) this.base[i] = 1;
-      else {
-        const d = dist[i]!;
-        const height = t.level * 0.03;
-        this.base[i] = Math.max(0.08, Math.min(0.72, 0.78 - d * 0.09 - height));
+    for (let y = y0; y < y1; y++)
+      for (let x = x0; x < x1; x++) {
+        const i = this.idx(x, y);
+        const t = this.island.tiles[i]!;
+        if (isWater(t.kind)) this.base[i] = 1;
+        else {
+          const d = Math.max(0, dist[local(x, y)]!);
+          this.base[i] = Math.max(0.08, Math.min(0.72, 0.78 - d * 0.09 - t.level * 0.03));
+        }
+        this.moisture[i] = Math.max(this.moisture[i]!, this.base[i]!);
       }
-    });
   }
 
   /**
@@ -225,8 +283,38 @@ export class Sim {
     };
     const u = reach(1, 0) && reach(-1, 0) ? reach(1, 0) + reach(-1, 0) : 99;
     const v = reach(0, 1) && reach(0, -1) ? reach(0, 1) + reach(0, -1) : 99;
-    if (u === 99 && v === 99) return null;
-    return u <= v ? 'u' : 'v';
+    if (u !== 99 || v !== 99) return u <= v ? 'u' : 'v';
+    // Long crossings: start next to a shore or a bridge, and follow shallows to land.
+    const anchored = (dx: number, dy: number) => {
+      const kind = this.tileKind(gx + dx, gy + dy);
+      const p = this.plantAt(gx + dx, gy + dy);
+      return !isWater(kind) || p?.form === 'bridge';
+    };
+    const shallowsTo = (dx: number, dy: number) => {
+      for (let k = 1; k <= MAX_CAUSEWAY; k++) {
+        const kind = this.tileKind(gx + dx * k, gy + dy * k);
+        if (kind === 'deep') return false;
+        if (!isWater(kind)) return true;
+      }
+      return false;
+    };
+    for (const [axis, dx, dy] of [
+      ['u', 1, 0],
+      ['v', 0, 1],
+    ] as const)
+      if ((anchored(dx, dy) && shallowsTo(-dx, -dy)) || (anchored(-dx, -dy) && shallowsTo(dx, dy)))
+        return axis;
+    // Corners of an L-shaped ribbon: a bridge on one side and shallows turning away on the other.
+    for (const [axis, dx, dy] of [
+      ['u', 1, 0],
+      ['v', 0, 1],
+    ] as const) {
+      const other = axis === 'u' ? ([0, 1] as const) : ([1, 0] as const);
+      const bridgeHere = anchored(dx, dy) || anchored(-dx, -dy);
+      const turns = shallowsTo(other[0], other[1]) || shallowsTo(-other[0], -other[1]);
+      if (bridgeHere && turns) return axis;
+    }
+    return null;
   }
 
   /** Direction (toward water) a house on the shore would build its pier. */
@@ -374,6 +462,7 @@ export class Sim {
     }
     this.expirePollen();
     if (this.dirty) this.refreshForms();
+    if (this.tick % TICKS_PER_SECOND === 0) this.checkReveal();
   }
 
   private trySpread(p: Plant, dt: number) {
@@ -545,10 +634,12 @@ export class Sim {
   // ---------- Moisture ----------
 
   private updateMoisture(dt: number, fadeWater = true) {
-    const n = this.size;
     const decay = fadeWater ? Math.pow(0.5, dt / WET_HALF_LIFE) : 1;
     const ease = 1 - Math.exp(-dt / MOISTURE_EASE);
-    const source = new Float32Array(n * n);
+    const source = this.source;
+    const ranges = [...this.island.revealed.keys()].map((k) => chunkRange(...chunkXY(k)));
+    for (const r of ranges)
+      for (let y = r.y0; y < r.y1; y++) source.fill(0, y * this.size + r.x0, y * this.size + r.x1);
     for (const p of this.plants.values()) {
       const w = SEEDS[p.kind].wetness;
       if (!w) continue;
@@ -573,10 +664,108 @@ export class Sim {
         : w.kind === 'snow'
           ? SNOW_WETNESS * w.intensity
           : 0;
-    for (let i = 0; i < n * n; i++) {
-      this.wet[i] = this.wet[i]! * decay;
-      const target = Math.min(1, this.base[i]! + source[i]! + this.wet[i]! + sky);
-      this.moisture[i] = this.moisture[i]! + (target - this.moisture[i]!) * ease;
+    const wet = this.wet;
+    const base = this.base;
+    const moist = this.moisture;
+    for (const r of ranges)
+      for (let y = r.y0; y < r.y1; y++)
+        for (let i = y * this.size + r.x0, end = y * this.size + r.x1; i < end; i++) {
+          wet[i] = wet[i]! * decay;
+          const target = Math.min(1, base[i]! + source[i]! + wet[i]! + sky);
+          moist[i] = moist[i]! + (target - moist[i]!) * ease;
+        }
+  }
+
+  // ---------- Vitality and new lands ----------
+
+  /** How alive the village is: grown plants, combinations and rare plants all count. */
+  vitality() {
+    let v = 0;
+    for (const p of this.plants.values()) {
+      v += VITALITY.stage[p.stage]!;
+      if (p.form && p.stage >= 2) v += VITALITY.form;
+      if (SEEDS[p.kind].rare && p.stage === MAX_STAGE) v += VITALITY.rare;
+    }
+    return v;
+  }
+
+  /** Vitality needed for the next land, and how far along we are (0..1). */
+  nextThreshold() {
+    return revealThreshold(this.reveals.length);
+  }
+
+  progress() {
+    const prev = this.reveals.length === 0 ? 0 : revealThreshold(this.reveals.length - 1);
+    const next = this.nextThreshold();
+    // Progress counts from the previous threshold, so the bar starts empty after each reveal.
+    return Math.max(0, Math.min(1, (this.vitality() - prev * 0.5) / (next - prev * 0.5)));
+  }
+
+  /** The next land to appear: fixed by the seed, so the fog over it can thin as you get close. */
+  nextLand(): { cx: number; cy: number; parent: [number, number] } | null {
+    const options = frontier(this.island);
+    if (!options.length) return null;
+    // Prefer lands next to the most lively island, then let the seed decide.
+    const life = new Map<number, number>();
+    for (const p of this.plants.values()) {
+      const k = chunkKey(Math.floor(p.gx / CHUNK), Math.floor(p.gy / CHUNK));
+      life.set(k, (life.get(k) ?? 0) + VITALITY.stage[p.stage]!);
+    }
+    let best: { cx: number; cy: number; parent: [number, number] } | null = null;
+    let bestScore = -Infinity;
+    for (const [cx, cy] of options) {
+      let parent: [number, number] | null = null;
+      let parentLife = -1;
+      for (const [dx, dy] of DIRS) {
+        const px = cx + dx;
+        const py = cy + dy;
+        if (!inWorld(px, py) || !this.island.revealed.has(chunkKey(px, py))) continue;
+        const l = life.get(chunkKey(px, py)) ?? 0;
+        if (l > parentLife) {
+          parentLife = l;
+          parent = [px, py];
+        }
+      }
+      if (!parent) continue;
+      const score = Math.floor(parentLife / 4) + hashXY(cx, cy, this.seed ^ 0xbeef) * 0.99;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { cx, cy, parent };
+      }
+    }
+    return best;
+  }
+
+  private checkReveal() {
+    // One land at a time: give each new island its moment.
+    if (this.tick - this.lastRevealTick < REVEAL_GAP * TICKS_PER_SECOND) return;
+    if (this.vitality() < this.nextThreshold()) return;
+    const land = this.nextLand();
+    if (!land) return;
+    const parentBiome = this.island.revealed.get(chunkKey(...land.parent)) ?? 'home';
+    const biome = biomeFor(this.island, land.cx, land.cy, parentBiome);
+    this.applyReveal(
+      { key: chunkKey(land.cx, land.cy), biome, parent: chunkKey(...land.parent) },
+      true,
+    );
+    this.lastRevealTick = this.tick;
+  }
+
+  private applyReveal(r: Reveal, gifts: boolean) {
+    const [cx, cy] = chunkXY(r.key);
+    const changed = revealChunk(this.island, cx, cy, r.biome, chunkXY(r.parent));
+    for (const k of changed) this.computeBaseMoisture(k);
+    this.reveals.push(r);
+    const gift = BIOMES[r.biome].gift;
+    if (gifts) {
+      for (const [k, n] of Object.entries(gift) as [SeedKind, number][]) {
+        this.pouch[k] += n;
+        if (!this.discovered.has(k)) {
+          this.discovered.add(k);
+          this.events.push({ type: 'discovered', kind: k });
+        }
+      }
+      this.events.push({ type: 'revealed', cx, cy, biome: r.biome, changed, gift });
     }
   }
 
@@ -589,31 +778,52 @@ export class Sim {
   // ---------- Saving ----------
 
   save(): SimSave {
+    const wet: [number, number][] = [];
+    this.wet.forEach((w, i) => {
+      if (w > 0.005) wet.push([i, Math.round(w * 1000) / 1000]);
+    });
     return {
-      v: 2,
+      v: 3,
       seedCode: this.island.seedCode,
       tick: this.tick,
       plants: [...this.plants.values()].map((p) => ({ ...p })),
       pouch: { ...this.pouch },
-      wet: Array.from(this.wet, (w) => Math.round(w * 1000) / 1000),
+      wet,
       pollen: [...this.pollen.entries()].map(([k, p]) => [k, { ...p }]),
       discovered: [...this.discovered],
+      reveals: this.reveals.map((r) => ({ ...r })),
     };
   }
 
-  load(raw: SimSave | SimSaveV1) {
+  /**
+   * Load any save version. v1/v2 saves come from the single-island era:
+   * their coordinates move into the home chunk.
+   */
+  load(raw: SimSave | SimSaveV2 | SimSaveV1) {
     if (raw.seedCode !== this.island.seedCode) return false;
-    if (raw.v !== 1 && raw.v !== 2) return false;
+    if (raw.v !== 1 && raw.v !== 2 && raw.v !== 3) return false;
+    const old = raw.v !== 3;
+    const off = old ? HOME * CHUNK : 0;
+    const moveIdx = (i: number) =>
+      old ? this.idx((i % OLD_SIZE) + off, Math.floor(i / OLD_SIZE) + off) : i;
+
     this.tick = raw.tick;
     this.clock = clockAt(this.tick, this.seed);
+    if (raw.v === 3)
+      for (const r of raw.reveals) if (!this.island.revealed.has(r.key)) this.applyReveal(r, false);
     this.plants.clear();
-    for (const p of raw.plants) this.plants.set(this.idx(p.gx, p.gy), { ...p });
+    for (const p of raw.plants) {
+      const q = { ...p, gx: p.gx + off, gy: p.gy + off };
+      this.plants.set(this.idx(q.gx, q.gy), q);
+    }
     this.pouch = { ...STARTING_POUCH, ...raw.pouch };
-    raw.wet.forEach((w, i) => (this.wet[i] = w));
+    this.wet.fill(0);
+    if (raw.v === 3) for (const [i, w] of raw.wet) this.wet[i] = w;
+    else raw.wet.forEach((w, i) => (this.wet[moveIdx(i)] = w));
     this.pollen.clear();
     this.discovered = new Set(BASE_SEEDS);
-    if (raw.v === 2) {
-      for (const [k, p] of raw.pollen) this.pollen.set(k, { ...p });
+    if (raw.v !== 1) {
+      for (const [k, p] of raw.pollen) this.pollen.set(moveIdx(k), { ...p });
       for (const k of raw.discovered) this.discovered.add(k);
     }
     // Anything already in the pouch or in the ground has obviously been found.
