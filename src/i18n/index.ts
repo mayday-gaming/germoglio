@@ -17,6 +17,11 @@ const it = {
   mature: 'Matura',
   selfSown: 'nato da solo',
   gained: (n: number) => `+${n}`,
+  notReady: (name: string) =>
+    `Aspetta che ${name.toLowerCase()} maturi, poi potrai costruirci sopra`,
+  discovered: (name: string) => `Hai scoperto un seme nuovo: ${name}!`,
+  on: (name: string) => `su ${name.toLowerCase()}`,
+  hasPollen: 'C’è del polline: toccalo per raccoglierlo',
 };
 
 export type Strings = typeof it;
@@ -40,6 +45,10 @@ const en: Strings = {
   mature: 'Mature',
   selfSown: 'self-sown',
   gained: (n: number) => `+${n}`,
+  notReady: (name: string) => `Wait for the ${name.toLowerCase()} to mature, then build on top`,
+  discovered: (name: string) => `You found a new seed: ${name}!`,
+  on: (name: string) => `on ${name.toLowerCase()}`,
+  hasPollen: 'There is pollen: tap it to collect',
 };
 
 export const strings = { it, en };

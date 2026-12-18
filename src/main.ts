@@ -5,7 +5,7 @@ import { attachInput } from './input/input';
 import { Renderer, type Picked, type Tone } from './render/renderer';
 import { lastSeed, loadWorld, saveWorld } from './save/storage';
 import { MAX_STAGE, SEEDS } from './sim/data/seeds';
-import { Sim, type PlantResult } from './sim/sim';
+import { Sim, plantName, type PlantResult } from './sim/sim';
 import { createHud, type Inspect } from './ui/hud';
 import { generateIsland } from './world/island';
 
@@ -41,6 +41,7 @@ function loadIsland(code: string, instant = false) {
   renderer.setWorld(next, instant, () => {
     sim = next;
     hud.setPouch(sim.pouch);
+    hud.setDiscovered(sim.discovered);
     hud.hideInspect();
     inspected = null;
   });
@@ -71,12 +72,16 @@ function inspectInfo(p: Picked): Inspect | null {
         : factor > 0.9
           ? t.thriving
           : t.growing;
+  const sub = [def.name];
+  if (plant.base) sub.push(t.on(SEEDS[plant.base].name));
+  if (plant.gen > 0) sub.push(t.selfSown);
+  const pollen = sim.pollen.has(sim.idx(p.gx, p.gy));
   return {
-    title: def.stages[plant.stage]!,
-    subtitle: plant.gen > 0 ? `${def.name} · ${t.selfSown}` : def.name,
+    title: plantName(plant),
+    subtitle: sub.join(' · '),
     stage: plant.stage,
     moisture: sim.moisture[sim.idx(p.gx, p.gy)]!,
-    status,
+    status: pollen ? t.hasPollen : status,
     hue: def.hue,
   };
 }
@@ -95,16 +100,32 @@ const plantMessage = (r: PlantResult, seedName: string) =>
         ? t.onWater
         : '';
 
+/** Collect a pollen bubble near the touch, if any: the seed flies into the pouch. */
+function tryCollect(sx: number, sy: number) {
+  const hit = renderer.pickPollen(sx, sy);
+  if (!hit) return false;
+  const from = renderer.pollenScreen(hit) ?? { x: sx, y: sy };
+  const kind = sim.collect(hit.gx, hit.gy);
+  if (!kind) return false;
+  hud.setDiscovered(sim.discovered, true);
+  requestAnimationFrame(() => hud.flyReward(from, kind, 1, { ...sim.pouch }));
+  navigator.vibrate?.(12);
+  return true;
+}
+
 function toneFor(p: Picked): Tone {
   const tool = hud.tool();
   if (!tool) return 'neutral';
   if (tool.type === 'water') return 'ok';
-  if (sim.plants.has(sim.idx(p.gx, p.gy))) return 'neutral';
-  return sim.canPlant(p.gx, p.gy, tool.kind) === 'ok' ? 'ok' : 'bad';
+  const r = sim.canPlant(p.gx, p.gy, tool.kind);
+  if (r === 'ok' || r === 'stack') return 'ok';
+  if (r === 'occupied') return 'neutral';
+  return 'bad';
 }
 
 attachInput(canvas, renderer.camera, {
   onTap: (sx, sy) => {
+    if (tryCollect(sx, sy)) return;
     const p = renderer.pick(sx, sy);
     if (!p) {
       hud.hideInspect();
@@ -119,7 +140,21 @@ attachInput(canvas, renderer.camera, {
       navigator.vibrate?.(6);
       return;
     }
-    if (occupied || !tool) {
+    const result = tool ? sim.canPlant(p.gx, p.gy, tool.kind) : 'occupied';
+    if (occupied && result === 'notReady') {
+      const base = sim.plantAt(p.gx, p.gy)!;
+      hud.toast(t.notReady(SEEDS[base.kind].name));
+    }
+    if (occupied && result !== 'stack') {
+      renderer.tap(p, 'neutral');
+      const info = inspectInfo(p);
+      if (info) {
+        inspected = p;
+        hud.showInspect(info, anchorOf(p));
+      }
+      return;
+    }
+    if (!tool) {
       renderer.tap(p, 'neutral');
       const info = inspectInfo(p);
       if (info) {
@@ -166,7 +201,8 @@ startLoop({
     if (events.length) {
       renderer.handleEvents(events);
       for (const e of events)
-        if (e.type === 'reward') {
+        if (e.type === 'discovered') hud.setDiscovered(sim.discovered, true);
+        else if (e.type === 'reward') {
           const c = renderer.tileCenter(e);
           const at = renderer.worldToScreen(c.x, c.y - 30);
           hud.flyReward(at, e.kind, e.amount, { ...sim.pouch });

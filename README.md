@@ -6,8 +6,8 @@ Germoglio is a zen, endless building game for the browser, drawn in 2D isometric
 You never place buildings: you **plant seeds**, and wind, water, light and time
 grow them into walls, houses, bridges, towers and greenhouses.
 
-> Status: **M2 – First sprout** (plant five kinds of seed, watch them grow, water the land).
-> Combinations between neighbouring plants arrive in M3.
+> Status: **M3 – Combinations** (neighbours and stacking change what grows; pollen and rare seeds).
+> Day, night, seasons and sound arrive in M4.
 
 ## Play
 
@@ -20,7 +20,7 @@ npm run build:single # one self-contained HTML file in dist-single/
 
 Add `?seed=XXXX-XXXX` to the URL to open a specific island, `?debug` (or press `F`) for the FPS counter and `?speed=10` to make everything grow faster while testing.
 
-**Controls:** drag to pan (with inertia), pinch or mouse wheel to zoom. Pick a seed from the pouch and tap the land to plant it, pick the watering can and tap to water, tap a plant to see how it is doing.
+**Controls:** drag to pan (with inertia), pinch or mouse wheel to zoom. Pick a seed from the pouch and tap the land (or a mature plant) to plant it, pick the watering can and tap to water, tap a plant to see how it is doing, tap a pollen bubble to collect it.
 Keyboard: arrows/WASD to pan, `+`/`-` to zoom.
 
 ## Seeds
@@ -33,8 +33,29 @@ Keyboard: arrows/WASD to pan, `+`/`-` to zoom.
 | Glass | crystal → lantern → greenhouse                 | a little moisture                   |
 | Water | puddle → fountain → pond                       | nothing: it wets the land around it |
 
-Growth slows down on dry soil but never stops. Every planted seed that matures gives seeds back to the pouch.
-The world saves itself in the browser.
+Growth slows down on dry soil but never stops. The world saves itself in the browser.
+
+## Combinations
+
+| What you do                             | What happens                                                              |
+| --------------------------------------- | ------------------------------------------------------------------------- |
+| Stones side by side                     | walls join them; a stone between two others in a line becomes an **arch** |
+| Water plants side by side               | a **canal** joins them; a grown one by the shore opens a canal to the sea |
+| Wood on shallow water between two banks | a **bridge**, segment by segment                                          |
+| A house on the shore                    | a **house on a pier**, with a little boat                                 |
+| Glass next to a garden                  | a **flowery greenhouse**                                                  |
+| Wood planted on a mature stone          | a **house with foundations** that grows again                             |
+| Glass planted on a mature stone         | a **tower with a beacon**                                                 |
+| Moss planted on a mature house          | a **green roof**                                                          |
+
+Mature plants release **pollen** bubbles: tap them to collect seeds. Pollen sometimes carries a neighbour's kind,
+and special combinations carry **rare seeds**:
+
+| Rare seed  | Comes from               | Grows into                               |
+| ---------- | ------------------------ | ---------------------------------------- |
+| Bell       | an arch                  | a bell tower with a swinging bell        |
+| Windmill   | a house next to a garden | a windmill whose sails follow the wind   |
+| Lighthouse | a tower with a beacon    | a striped lighthouse with a turning beam |
 
 ## Tech
 
@@ -48,7 +69,7 @@ The world saves itself in the browser.
 src/
   core/    loop, seeded RNG, noise
   world/   island generation
-  sim/     deterministic simulation (moisture, growth, spreading) and seed data tables
+  sim/     deterministic simulation (moisture, growth, combinations, pollen) and data tables
   save/    browser autosave
   render/  isometric projection, terrain cache, living-world effects, renderer
   input/   camera and touch/mouse/keyboard input
@@ -61,7 +82,7 @@ tests/     Vitest suites
 
 1. **M1 Foundations** ✅
 2. **M2 First sprout** ✅
-3. M3 Combinations: adjacency and stacking rules, pollen, new seeds
+3. **M3 Combinations** ✅
 4. M4 Atmosphere: day/night, seasons, weather, generative audio
 5. M5 Endless: chunked world expansion, biomes, fog
 6. M6 Life & events: inhabitants, generative event engine, photo mode, offline growth

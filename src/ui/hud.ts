@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { SEED_ORDER, SEEDS, type SeedKind } from '../sim/data/seeds';
+import { BASE_SEEDS, SEED_ORDER, SEEDS, type SeedKind } from '../sim/data/seeds';
 import { SEED_ICON, WATERING_CAN } from './icons';
 
 export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | null;
@@ -29,6 +29,8 @@ export interface Hud {
   moveInspect: (info: Inspect | null, at: { x: number; y: number }) => void;
   hideInspect: () => void;
   inspecting: () => boolean;
+  /** Show the buttons of seeds found so far; `announce` celebrates new ones. */
+  setDiscovered: (found: Set<SeedKind>, announce?: boolean) => void;
 }
 
 interface HudOptions {
@@ -234,5 +236,20 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       inspectEl.classList.remove('show');
     },
     inspecting: () => inspectEl.classList.contains('show'),
+    setDiscovered(found, announce = false) {
+      for (const b of buttons) {
+        const k = b.dataset.seed as SeedKind | undefined;
+        if (!k || BASE_SEEDS.includes(k)) continue;
+        const was = !b.classList.contains('locked');
+        const now = found.has(k);
+        b.classList.toggle('locked', !now);
+        if (now && !was && announce) {
+          b.classList.add('fresh');
+          setTimeout(() => b.classList.remove('fresh'), 2400);
+          b.scrollIntoView?.({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+          this.toast(t.discovered(SEEDS[k].name));
+        }
+      }
+    },
   };
 }

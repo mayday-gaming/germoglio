@@ -453,3 +453,52 @@ canvas:active {
     padding: 6px;
   }
 }
+
+/* ---------- M3: rare seeds, scrolling pouch ---------- */
+.toolbar {
+  max-width: calc(100vw - 16px);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding-top: 12px;
+  margin-top: -4px;
+}
+.toolbar::-webkit-scrollbar {
+  display: none;
+}
+.tool {
+  flex: none;
+}
+.tool.locked {
+  width: 0;
+  padding: 0;
+  margin: 0 -3px;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.4);
+}
+.tool {
+  transition:
+    transform 0.35s var(--ease),
+    background 0.3s ease,
+    box-shadow 0.3s ease,
+    width 0.6s var(--ease),
+    padding 0.6s var(--ease),
+    margin 0.6s var(--ease),
+    opacity 0.6s ease;
+}
+.tool.fresh {
+  animation: fresh 2.2s var(--ease);
+}
+@keyframes fresh {
+  0% {
+    box-shadow: 0 0 0 0 hsla(45, 90%, 60%, 0.9);
+  }
+  40% {
+    box-shadow: 0 0 0 10px hsla(45, 90%, 60%, 0);
+    background: hsla(45, 90%, 85%, 0.9);
+  }
+  100% {
+    box-shadow: 0 0 0 0 hsla(45, 90%, 60%, 0);
+  }
+}
