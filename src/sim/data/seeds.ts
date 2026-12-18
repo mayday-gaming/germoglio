@@ -25,6 +25,8 @@ export interface SeedDef {
   spreads?: boolean;
   /** Rare seeds are found only through pollen of special combinations. */
   rare?: boolean;
+  /** Grows mostly in daylight (glass charges up in the sun). */
+  dayGrower?: boolean;
 }
 
 const LAND: TerrainKind[] = ['sand', 'grass', 'meadow', 'rock', 'snow'];
@@ -71,6 +73,7 @@ export const SEEDS: Record<SeedKind, SeedDef> = {
     soil: ['sand', 'grass', 'meadow', 'rock', 'snow'],
     hue: 185,
     reward: 1,
+    dayGrower: true,
   },
   water: {
     kind: 'water',

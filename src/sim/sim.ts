@@ -10,6 +10,7 @@ import {
   type FormId,
   type StackRule,
 } from './data/combos';
+import { clockAt, SEASON_GROWTH, type Clock } from './clock';
 import { BASE_SEEDS, MAX_STAGE, SEEDS, STARTING_POUCH, type SeedKind } from './data/seeds';
 
 export interface Plant {
@@ -82,6 +83,8 @@ interface SimSaveV1 {
 }
 
 const TICKS_PER_SECOND = 20;
+const RAIN_WETNESS = 0.3; // moisture a full rain adds to every tile
+const SNOW_WETNESS = 0.08;
 const MOISTURE_EASE = 3; // seconds to settle toward the target moisture
 const WET_HALF_LIFE = 40; // seconds for watering to fade
 const SPREAD_EVERY = 6; // seconds between spread attempts of a mature moss
@@ -132,6 +135,8 @@ export class Sim {
   private salt = 0;
   private dirty = true;
   private linkCache: Link[] = [];
+  /** Time, season and weather for the current tick. */
+  clock: Clock;
 
   constructor(readonly island: Island) {
     this.size = island.size;
@@ -142,6 +147,7 @@ export class Sim {
     this.wet = new Float32Array(n);
     this.computeBaseMoisture();
     this.moisture.set(this.base);
+    this.clock = clockAt(0, this.seed);
   }
 
   idx(gx: number, gy: number) {
@@ -320,6 +326,16 @@ export class Sim {
   /** Growth speed multiplier from moisture: thirsty plants slow down but never stop. */
   growthFactor(p: Plant) {
     const def = SEEDS[p.kind];
+    let f = SEASON_GROWTH[this.clock.season];
+    if (def.dayGrower) f *= 0.2 + 0.8 * this.clock.daylight;
+    if (def.thirst <= 0 || p.form === 'bridge') return f;
+    const m = this.moisture[this.idx(p.gx, p.gy)]!;
+    return f * (0.22 + 0.78 * smoothstep(def.thirst - 0.35, def.thirst + 0.05, m));
+  }
+
+  /** Thirst alone, without season or daylight (for the inspect card). */
+  thirstFactor(p: Plant) {
+    const def = SEEDS[p.kind];
     if (def.thirst <= 0 || p.form === 'bridge') return 1;
     const m = this.moisture[this.idx(p.gx, p.gy)]!;
     return 0.22 + 0.78 * smoothstep(def.thirst - 0.35, def.thirst + 0.05, m);
@@ -328,6 +344,7 @@ export class Sim {
   step(dt: number) {
     this.tick++;
     this.salt = 0;
+    this.clock = clockAt(this.tick, this.seed);
     this.updateMoisture(dt);
 
     // Iterate in index order so the result never depends on insertion order.
@@ -549,9 +566,16 @@ export class Sim {
           source[i] = Math.max(source[i]!, amount * (1 - d / (r + 1)));
         }
     }
+    const w = this.clock.weather;
+    const sky =
+      w.kind === 'rain'
+        ? RAIN_WETNESS * w.intensity
+        : w.kind === 'snow'
+          ? SNOW_WETNESS * w.intensity
+          : 0;
     for (let i = 0; i < n * n; i++) {
       this.wet[i] = this.wet[i]! * decay;
-      const target = Math.min(1, this.base[i]! + source[i]! + this.wet[i]!);
+      const target = Math.min(1, this.base[i]! + source[i]! + this.wet[i]! + sky);
       this.moisture[i] = this.moisture[i]! + (target - this.moisture[i]!) * ease;
     }
   }
@@ -581,6 +605,7 @@ export class Sim {
     if (raw.seedCode !== this.island.seedCode) return false;
     if (raw.v !== 1 && raw.v !== 2) return false;
     this.tick = raw.tick;
+    this.clock = clockAt(this.tick, this.seed);
     this.plants.clear();
     for (const p of raw.plants) this.plants.set(this.idx(p.gx, p.gy), { ...p });
     this.pouch = { ...STARTING_POUCH, ...raw.pouch };

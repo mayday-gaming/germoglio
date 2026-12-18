@@ -60,16 +60,18 @@ describe('simulation', () => {
   });
 
   it('watering raises moisture, which then fades', () => {
+    // Compared with an untouched twin, so rain and seasons don't matter.
     const sim = new Sim(island);
+    const twin = new Sim(island);
     const [x, y] = spots('stone')[5]!;
     const i = sim.idx(x, y);
-    const start = sim.moisture[i]!;
     sim.water(x, y);
     run(sim, 8);
-    const peak = sim.moisture[i]!;
-    expect(peak).toBeGreaterThan(start + 0.2);
+    run(twin, 8);
+    expect(sim.moisture[i]! - twin.moisture[i]!).toBeGreaterThan(0.2);
     run(sim, 200);
-    expect(sim.moisture[i]!).toBeLessThan(peak - 0.2);
+    run(twin, 200);
+    expect(sim.moisture[i]! - twin.moisture[i]!).toBeLessThan(0.05);
   });
 
   it('is deterministic for the same actions', () => {
