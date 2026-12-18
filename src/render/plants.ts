@@ -88,7 +88,7 @@ export class PlantLayer {
   /** Feed simulation events: spawn animations and particles. */
   handle(events: SimEvent[], sim: Sim, particles: Particles) {
     for (const e of events) {
-      if (e.type === 'discovered') continue;
+      if (e.type === 'discovered' || e.type === 'revealed') continue;
       const c = this.center(sim.island, e.gx, e.gy);
       const k = sim.idx(e.gx, e.gy);
       switch (e.type) {

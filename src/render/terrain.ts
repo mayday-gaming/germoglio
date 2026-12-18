@@ -129,3 +129,43 @@ export function drawTile(ctx: CanvasRenderingContext2D, island: Island, gx: numb
     ctx.stroke();
   }
 }
+
+/** World-pixel bounds of one chunk's tiles (x0..x1, y0..y1 exclusive). */
+export function rangeBounds(
+  island: Island,
+  r: { x0: number; y0: number; x1: number; y1: number },
+): TerrainBounds {
+  const minX = isoX(r.x0, r.y1 - 1) - TILE_W / 2;
+  const maxX = isoX(r.x1 - 1, r.y0) + TILE_W / 2;
+  const minY = isoY(r.x0, r.y0, island.maxLevel) - TILE_H;
+  const maxY = isoY(r.x1 - 1, r.y1 - 1) + TILE_H + LEVEL_H * 2;
+  return { minX, minY, width: maxX - minX, height: maxY - minY };
+}
+
+/** Paint one chunk of terrain into its own offscreen canvas. */
+export function renderRange(
+  island: Island,
+  r: { x0: number; y0: number; x1: number; y1: number },
+  scale: number,
+  season: Season,
+): HTMLCanvasElement {
+  const previous = currentSeason;
+  currentSeason = season;
+  const b = rangeBounds(island, r);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(b.width * scale);
+  canvas.height = Math.ceil(b.height * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(scale, 0, 0, scale, -b.minX * scale, -b.minY * scale);
+  ctx.lineJoin = 'round';
+  const w = r.x1 - r.x0;
+  const h = r.y1 - r.y0;
+  for (let s = 0; s <= w + h - 2; s++)
+    for (let lx = Math.max(0, s - h + 1); lx <= Math.min(w - 1, s); lx++) {
+      const ly = s - lx;
+      if (tileAt(island, r.x0 + lx, r.y0 + ly)!.kind === 'deep') continue;
+      drawTile(ctx, island, r.x0 + lx, r.y0 + ly);
+    }
+  currentSeason = previous;
+  return canvas;
+}

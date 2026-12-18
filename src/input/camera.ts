@@ -23,6 +23,11 @@ export class Camera {
   readonly maxZoom = 2.6;
   /** Screen point that should stay fixed while zoom eases. */
   private anchor: { sx: number; sy: number; wx: number; wy: number } | null = null;
+  /** A point the camera drifts toward on its own (cancelled by any drag). */
+  private glide: { x: number; y: number } | null = null;
+  glideTo(x: number, y: number) {
+    this.glide = { x, y };
+  }
   /** Seconds since zoom last changed meaningfully (used to re-rasterise sharp tiles). */
   zoomStill = 0;
 
@@ -81,6 +86,14 @@ export class Camera {
       this.zoomStill += dt;
     }
 
+    if (this.dragging) this.glide = null;
+    if (this.glide && !this.dragging) {
+      const k = damp(1.2, dt);
+      this.x += (this.glide.x - this.x) * k;
+      this.y += (this.glide.y - this.y) * k;
+      if (Math.hypot(this.glide.x - this.x, this.glide.y - this.y) < 2) this.glide = null;
+      return;
+    }
     if (!this.dragging) {
       // Inertia with smooth friction.
       this.x += this.vx * dt;

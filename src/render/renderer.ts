@@ -1,21 +1,16 @@
 import { damp } from '../core/loop';
 import { Camera } from '../input/camera';
 import type { Sim, SimEvent } from '../sim/sim';
-import { isWater, tileAt, type Island } from '../world/island';
-import { LivingWorld } from './fx';
+import { isWater, tileAt } from '../world/island';
+import { CHUNK, chunkKey, HOME, type World } from '../world/world';
+import { ChunkLayer } from './chunks';
+import { windAt } from './fx';
 import { isoX, isoY, TILE_H, TILE_W, toGrid } from './iso';
 import { SEA_BOTTOM, SEA_TOP } from './palette';
 import { Atmosphere, type AtmosState } from './atmosphere';
 import { Particles } from './particles';
 import { PlantLayer } from './plants';
-import {
-  renderTerrain,
-  setTerrainSeason,
-  surfaceLevel,
-  terrainBounds,
-  type TerrainBounds,
-} from './terrain';
-import type { Season } from '../sim/clock';
+import { setTerrainSeason, surfaceLevel } from './terrain';
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
@@ -39,20 +34,17 @@ export class Renderer {
   readonly ctx: CanvasRenderingContext2D;
   readonly camera: Camera;
   private dpr = 1;
-  private island!: Island;
+  private island!: World;
   private sim!: Sim;
-  private bounds!: TerrainBounds;
-  private cache!: HTMLCanvasElement;
-  private cacheScale = 1;
-  private living!: LivingWorld;
+  private chunks = new ChunkLayer();
+  private nextTimer = 0;
+  private fogCanvas = document.createElement('canvas');
+  private nextKey: number | null = null;
+  private progress = 0;
   private plants = new PlantLayer();
   private particles = new Particles();
   private atmosphere = new Atmosphere();
   private fireflies: { x: number; y: number; phase: number }[] = [];
-  /** Season the terrain cache was painted for, and the previous cache while cross-fading. */
-  private cacheSeason: Season = 'spring';
-  private oldCache: HTMLCanvasElement | null = null;
-  private seasonFade = 1;
   /** Last computed sky, for the HUD and the audio. */
   atmos: AtmosState | null = null;
   private time = 0;
@@ -109,15 +101,10 @@ export class Renderer {
     const apply = () => {
       this.island = island;
       this.sim = sim;
-      this.bounds = terrainBounds(island);
-      this.living = new LivingWorld(island);
-      this.fireflies = this.living.fireflySpots(60);
+      this.chunks.reset(island);
+      this.chunks.sync(false);
+      this.fireflies = this.chunks.fireflies();
       this.plants.reset();
-      this.cacheScale = this.idealCacheScale(this.camera.targetZoom);
-      this.cacheSeason = sim.clock.season;
-      this.oldCache = null;
-      this.seasonFade = 1;
-      this.cache = renderTerrain(island, this.cacheScale, this.cacheSeason);
       this.reveal = 0;
       this.frameIsland(island);
       this.hl.alpha = this.hl.targetAlpha = 0;
@@ -131,8 +118,8 @@ export class Renderer {
     }
   }
 
-  /** Frame the land itself, not the whole grid, with a gentle arrival zoom. */
-  private frameIsland(island: Island) {
+  /** Frame the home island, not the whole grid, with a gentle arrival zoom. */
+  private frameIsland(island: World) {
     let sx = 0;
     let sy = 0;
     let count = 0;
@@ -140,8 +127,9 @@ export class Renderer {
     let maxX = -Infinity;
     let minY = Infinity;
     let maxY = -Infinity;
-    for (let gy = 0; gy < island.size; gy++)
-      for (let gx = 0; gx < island.size; gx++) {
+    const o = HOME * CHUNK;
+    for (let gy = o; gy < o + CHUNK; gy++)
+      for (let gx = o; gx < o + CHUNK; gx++) {
         const t = tileAt(island, gx, gy)!;
         if (isWater(t.kind)) continue;
         const x = isoX(gx, gy);
@@ -166,12 +154,6 @@ export class Renderer {
     const target = cam.clampZoom(Math.min(1.2, Math.max(fit, cam.viewW < 600 ? 0.5 : 0)));
     cam.zoom = target * 0.82;
     cam.zoomTo(target);
-  }
-
-  private idealCacheScale(zoom: number) {
-    const maxSide = 4096;
-    const limit = Math.min(3, maxSide / this.bounds.width, maxSide / this.bounds.height);
-    return Math.max(0.5, Math.min(limit, zoom * this.dpr));
   }
 
   /** Front-most tile whose top face contains the screen point. */
@@ -275,6 +257,15 @@ export class Renderer {
     this.plants.handle(events, this.sim, this.particles);
     for (const e of events) {
       if (e.type === 'discovered') continue;
+      if (e.type === 'revealed') {
+        this.chunks.revealed(e.changed);
+        this.fireflies = this.chunks.fireflies();
+        // Glide gently toward the new land so its arrival is seen.
+        const c = this.chunks.centerOf(chunkKey(e.cx, e.cy));
+        const home = this.camera;
+        this.camera.glideTo((home.x + c.x) / 2, (home.y + c.y) / 2);
+        continue;
+      }
       if (e.type === 'watered') {
         const c = this.tileCenter(e);
         this.ripples.push({ x: c.x, y: c.y, age: -0.3, hue: 200 });
@@ -300,40 +291,23 @@ export class Renderer {
       this.reveal = Math.min(1, this.reveal + dt / 1.8);
     }
 
-    const b = this.bounds;
+    // The camera may roam over every land found so far, with soft edges.
+    const wb = this.chunks.bounds();
+    const padX = (wb.maxX - wb.minX) * 0.15;
+    const padY = (wb.maxY - wb.minY) * 0.15;
     cam.update(dt, {
-      minX: b.minX + b.width * 0.15,
-      maxX: b.minX + b.width * 0.85,
-      minY: b.minY + b.height * 0.15,
-      maxY: b.minY + b.height * 0.85,
+      minX: wb.minX + padX,
+      maxX: wb.maxX - padX,
+      minY: wb.minY + padY,
+      maxY: wb.maxY - padY,
     });
-    this.living.update(dt, time);
+    this.chunks.update(dt, time);
 
     const clock = this.sim.clock;
     setTerrainSeason(clock.season);
-    const atmos = this.atmosphere.compute(clock, this.living.wind(time).gust);
+    const wind = windAt(time);
+    const atmos = this.atmosphere.compute(clock, wind.gust);
     this.atmos = atmos;
-
-    // A new season repaints the land, cross-fading over a few seconds.
-    if (clock.season !== this.cacheSeason) {
-      this.oldCache = this.cache;
-      this.cacheSeason = clock.season;
-      this.cache = renderTerrain(this.island, this.cacheScale, clock.season);
-      this.seasonFade = 0;
-    }
-    if (this.seasonFade < 1) {
-      this.seasonFade = Math.min(1, this.seasonFade + dt / 5);
-      if (this.seasonFade >= 1) this.oldCache = null;
-    }
-
-    // Re-rasterise terrain when zoom settles at a noticeably different scale.
-    if (cam.zoomStill > 0.25 && !this.oldCache) {
-      const ideal = this.idealCacheScale(cam.zoom);
-      if (Math.abs(ideal / this.cacheScale - 1) > 0.18) {
-        this.cacheScale = ideal;
-        this.cache = renderTerrain(this.island, ideal, this.cacheSeason);
-      }
-    }
 
     const ctx = this.ctx;
     const W = this.canvas.width;
@@ -361,36 +335,84 @@ export class Renderer {
     const rise = (1 - appear) * 18;
     const m = this.motion;
 
-    ctx.globalAlpha = appear;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    const blit = (c: HTMLCanvasElement) =>
-      ctx.drawImage(
-        c,
-        b.minX,
-        b.minY + rise,
-        c.width / this.cacheScale,
-        c.height / this.cacheScale,
-      );
-    if (this.oldCache) {
-      blit(this.oldCache);
-      ctx.globalAlpha = appear * easeInOutSine(this.seasonFade);
-    }
-    blit(this.cache);
+    this.chunks.drawTerrain(
+      ctx,
+      view,
+      rise,
+      appear,
+      clock.season,
+      this.chunks.idealScale(cam.zoom, this.dpr),
+      cam.zoomStill > 0.25,
+    );
     ctx.globalAlpha = appear;
 
     ctx.save();
     ctx.translate(0, rise);
-    this.drawMoisture(ctx, dt, view);
-    this.living.drawWater(ctx, time, view, m);
-    this.living.drawLand(ctx, time, view, m, (i) => this.sim.plants.has(i), atmos.season);
+    this.moistureShown += ((this.showMoisture ? 1 : 0) - this.moistureShown) * damp(6, dt);
+    this.chunks.drawMoisture(ctx, view, this.sim, this.moistureShown);
+    this.chunks.drawWater(ctx, time, view, m);
+    this.chunks.drawLand(ctx, time, view, m, (i) => this.sim.plants.has(i), atmos.season);
     this.drawHighlight(ctx, dt);
     this.plants.draw(ctx, this.sim, dt, time, view, m, atmos);
     this.drawRipples(ctx, dt);
     this.particles.draw(ctx, dt);
     ctx.restore();
 
-    this.living.drawClouds(ctx, 1 + atmos.overcast * 2.5);
+    this.chunks.drawClouds(ctx, view, 1 + atmos.overcast * 2.5);
+    // Which fog bank thins next changes rarely: refresh it twice a second.
+    this.nextTimer -= dt;
+    if (this.nextTimer <= 0) {
+      this.nextTimer = 0.5;
+      const next = this.sim.nextLand();
+      this.nextKey = next ? chunkKey(next.cx, next.cy) : null;
+      this.progress = this.sim.progress();
+    }
+    // Fog is soft: paint it at a quarter of the screen resolution, then blit once.
+    const fw = Math.max(1, Math.round(W / 4));
+    const fh = Math.max(1, Math.round(H / 4));
+    if (this.fogCanvas.width !== fw || this.fogCanvas.height !== fh) {
+      this.fogCanvas.width = fw;
+      this.fogCanvas.height = fh;
+    }
+    const fctx = this.fogCanvas.getContext('2d')!;
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.clearRect(0, 0, fw, fh);
+    const fz = z / 4;
+    fctx.setTransform(fz, 0, 0, fz, fw / 2 - cam.x * fz, fh / 2 - cam.y * fz);
+    fctx.imageSmoothingQuality = 'low';
+    const fogBox = this.chunks.drawFog(fctx, view, time, m, this.nextKey, this.progress);
+    if (fogBox) {
+      // Blit only the part of the screen the fog covers.
+      const toFog = (x: number, y: number) => ({
+        x: (x - cam.x) * fz + fw / 2,
+        y: (y - cam.y) * fz + fh / 2,
+      });
+      const a = toFog(fogBox.minX, fogBox.minY);
+      const b2 = toFog(fogBox.maxX, fogBox.maxY);
+      const sx = Math.max(0, Math.floor(a.x));
+      const sy = Math.max(0, Math.floor(a.y));
+      const ex = Math.min(fw, Math.ceil(b2.x));
+      const ey = Math.min(fh, Math.ceil(b2.y));
+      if (ex > sx && ey > sy) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.drawImage(
+          this.fogCanvas,
+          sx,
+          sy,
+          ex - sx,
+          ey - sy,
+          sx * 4,
+          sy * 4,
+          (ex - sx) * 4,
+          (ey - sy) * 4,
+        );
+        ctx.restore();
+      }
+    }
     ctx.globalAlpha = 1;
 
     // Light of the hour, then lamps and fireflies glowing through it.
@@ -403,7 +425,7 @@ export class Renderer {
     this.atmosphere.lights(ctx, this.plants.lights, atmos, time, this.fireflies, m);
     ctx.restore();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    this.atmosphere.weather(ctx, W, H, this.dpr, dt, atmos, this.living.wind(time).dx, m);
+    this.atmosphere.weather(ctx, W, H, this.dpr, dt, atmos, wind.dx, m);
 
     // Soft vignette for depth.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -427,68 +449,6 @@ export class Renderer {
       ctx.font = `${12 * this.dpr}px ui-monospace, monospace`;
       ctx.fillText(`${this.fps.toFixed(0)} fps`, 16 * this.dpr, 24 * this.dpr + 70 * this.dpr);
     }
-  }
-
-  /**
-   * Damp soil looks darker. With the watering can in hand, a soft blue wash
-   * shows how wet every tile is, fading in and out.
-   */
-  private drawMoisture(
-    ctx: CanvasRenderingContext2D,
-    dt: number,
-    view: { minX: number; maxX: number; minY: number; maxY: number },
-  ) {
-    this.moistureShown += ((this.showMoisture ? 1 : 0) - this.moistureShown) * damp(6, dt);
-    const sim = this.sim;
-    const n = sim.size;
-    const hw = TILE_W / 2;
-    const hh = TILE_H / 2;
-    // Buckets keep the number of fills tiny.
-    const darkBuckets: Path2D[] = Array.from({ length: 5 }, () => new Path2D());
-    const blueBuckets: Path2D[] = Array.from({ length: 5 }, () => new Path2D());
-    let anyDark = false;
-    let anyBlue = false;
-    for (let gy = 0; gy < n; gy++)
-      for (let gx = 0; gx < n; gx++) {
-        const t = this.island.tiles[gy * n + gx]!;
-        if (isWater(t.kind)) continue;
-        const cx = isoX(gx, gy);
-        const cy = isoY(gx, gy, t.level);
-        if (
-          cx < view.minX - hw ||
-          cx > view.maxX + hw ||
-          cy < view.minY - hh ||
-          cy > view.maxY + hh
-        )
-          continue;
-        const i = gy * n + gx;
-        const extra = sim.moisture[i]! - sim.base[i]!;
-        const add = (p: Path2D) => {
-          p.moveTo(cx, cy - hh);
-          p.lineTo(cx + hw, cy);
-          p.lineTo(cx, cy + hh);
-          p.lineTo(cx - hw, cy);
-          p.closePath();
-        };
-        if (extra > 0.03) {
-          add(darkBuckets[Math.min(4, Math.floor(extra * 8))]!);
-          anyDark = true;
-        }
-        if (this.moistureShown > 0.01) {
-          add(blueBuckets[Math.min(4, Math.floor(sim.moisture[i]! * 5))]!);
-          anyBlue = true;
-        }
-      }
-    if (anyDark)
-      darkBuckets.forEach((p, k) => {
-        ctx.fillStyle = `rgba(60,45,30,${(0.05 + k * 0.045).toFixed(3)})`;
-        ctx.fill(p);
-      });
-    if (anyBlue)
-      blueBuckets.forEach((p, k) => {
-        ctx.fillStyle = `rgba(70,140,210,${((0.06 + k * 0.09) * this.moistureShown).toFixed(3)})`;
-        ctx.fill(p);
-      });
   }
 
   private drawHighlight(ctx: CanvasRenderingContext2D, dt: number) {

@@ -38,6 +38,13 @@ interface Flower {
   hue: number;
   phase: number;
 }
+interface Birch {
+  tile: number;
+  x: number;
+  y: number;
+  h: number;
+  phase: number;
+}
 interface Cloud {
   x: number;
   y: number;
@@ -51,16 +58,29 @@ export class LivingWorld {
   blades: Blade[] = [];
   flowers: Flower[] = [];
   clouds: Cloud[] = [];
+  birches: Birch[] = [];
   private span = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
-  constructor(island: Island) {
-    const rnd = mulberry32(seedFromString(island.seedCode) ^ 0x9e3779b9);
+  constructor(
+    island: Island,
+    range: { x0: number; y0: number; x1: number; y1: number } = {
+      x0: 0,
+      y0: 0,
+      x1: island.size,
+      y1: island.size,
+    },
+    birchDensity = 0,
+  ) {
+    const rnd = mulberry32(
+      seedFromString(`${island.seedCode}:${range.x0}:${range.y0}`) ^ 0x9e3779b9,
+    );
     const n = island.size;
+    const { x0, y0, x1, y1 } = range;
     const hw = TILE_W / 2;
     const hh = TILE_H / 2;
 
-    for (let gy = 0; gy < n; gy++) {
-      for (let gx = 0; gx < n; gx++) {
+    for (let gy = y0; gy < y1; gy++) {
+      for (let gx = x0; gx < x1; gx++) {
         const t = tileAt(island, gx, gy)!;
         const water = isWater(t.kind);
         const lvl = surfaceLevel(t.level, water);
@@ -129,6 +149,16 @@ export class LivingWorld {
               phase: rnd() * 0.6,
             });
         }
+        if ((t.kind === 'grass' || t.kind === 'meadow') && rnd() < birchDensity) {
+          const p = inner();
+          this.birches.push({
+            tile: gy * n + gx,
+            x: p.x,
+            y: p.y,
+            h: 26 + rnd() * 14,
+            phase: rnd() * 6,
+          });
+        }
         if (t.kind === 'meadow' && rnd() < 0.18) {
           const p = inner();
           const hues = [8, 45, 280, 330, 200];
@@ -146,12 +176,13 @@ export class LivingWorld {
     // Painter's order for small sprites.
     this.blades.sort((a, b) => a.y - b.y);
     this.flowers.sort((a, b) => a.y - b.y);
+    this.birches.sort((a, b) => a.y - b.y);
 
     this.span = {
-      minX: isoX(0, n - 1) - 300,
-      maxX: isoX(n - 1, 0) + 300,
-      minY: isoY(0, 0, island.maxLevel) - 300,
-      maxY: isoY(n - 1, n - 1) + 300,
+      minX: isoX(x0, y1 - 1) - 300,
+      maxX: isoX(x1 - 1, y0) + 300,
+      minY: isoY(x0, y0, island.maxLevel) - 300,
+      maxY: isoY(x1 - 1, y1 - 1) + 300,
     };
     for (let i = 0; i < 6; i++)
       this.clouds.push({
@@ -175,8 +206,7 @@ export class LivingWorld {
 
   /** Wind: a slow-turning direction with gentle gusts. */
   wind(time: number) {
-    const gust = 0.6 + 0.4 * Math.sin(time * 0.23) * Math.sin(time * 0.071 + 1.3);
-    return { dx: Math.cos(time * 0.013) * 14 * gust, dy: Math.sin(time * 0.013) * 7 * gust, gust };
+    return windAt(time);
   }
 
   update(dt: number, time: number) {
@@ -252,6 +282,7 @@ export class LivingWorld {
     }
     ctx.stroke();
 
+    this.drawBirches(ctx, time, view, motion, occupied, season, strength);
     // Flowers rest in winter and thin out in autumn.
     if (season === 'winter') return;
     for (const f of this.flowers) {
@@ -275,6 +306,67 @@ export class LivingWorld {
     }
   }
 
+  /** Slender white birches whose crowns follow the seasons. */
+  private drawBirches(
+    ctx: CanvasRenderingContext2D,
+    time: number,
+    view: { minX: number; maxX: number; minY: number; maxY: number },
+    motion: number,
+    occupied: (tile: number) => boolean,
+    season: Season,
+    strength: number,
+  ) {
+    const crown = {
+      spring: [100, 45, 56],
+      summer: [92, 40, 46],
+      autumn: [46, 72, 58],
+      winter: [0, 0, 0],
+    }[season];
+    for (const b of this.birches) {
+      if (occupied(b.tile)) continue;
+      if (b.x < view.minX - 20 || b.x > view.maxX + 20 || b.y < view.minY || b.y > view.maxY + b.h)
+        continue;
+      const sway = Math.sin(time * 1.2 + b.phase) * strength * 2 * motion;
+      ctx.fillStyle = 'rgba(30,50,20,0.16)';
+      ctx.beginPath();
+      ctx.ellipse(b.x + 3, b.y + 1, 9, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = hsl(40, 20, 92);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(b.x + sway * 0.5, b.y - b.h);
+      ctx.stroke();
+      ctx.strokeStyle = hsl(30, 10, 30);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let k = 0.25; k < 0.9; k += 0.22) {
+        const y = b.y - b.h * k;
+        ctx.moveTo(b.x - 1 + sway * k * 0.5, y);
+        ctx.lineTo(b.x + 0.6 + sway * k * 0.5, y);
+      }
+      ctx.stroke();
+      if (season === 'winter') {
+        ctx.fillStyle = 'rgba(250,252,255,0.85)';
+        ctx.beginPath();
+        ctx.ellipse(b.x + sway, b.y - b.h + 2, 5, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+      const [h, s, l] = crown as [number, number, number];
+      for (const [dx, dy, r, dl] of [
+        [-4, -0.72, 6, -6],
+        [4, -0.78, 6, -4],
+        [0, -0.92, 7, 4],
+      ] as const) {
+        ctx.fillStyle = hsl(h, s, l + dl, 0.92);
+        ctx.beginPath();
+        ctx.ellipse(b.x + dx + sway, b.y + b.h * dy, r, r * 1.25, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
   /** Slow cloud shadows gliding over everything. */
   drawClouds(ctx: CanvasRenderingContext2D, density = 1) {
     for (const c of this.clouds) {
@@ -290,4 +382,10 @@ export class LivingWorld {
       ctx.restore();
     }
   }
+}
+
+/** Wind for the whole world: a slow-turning direction with gentle gusts. */
+export function windAt(time: number) {
+  const gust = 0.6 + 0.4 * Math.sin(time * 0.23) * Math.sin(time * 0.071 + 1.3);
+  return { dx: Math.cos(time * 0.013) * 14 * gust, dy: Math.sin(time * 0.013) * 7 * gust, gust };
 }
