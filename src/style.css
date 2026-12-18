@@ -165,3 +165,291 @@ canvas:active {
     transition-duration: 0.6s;
   }
 }
+
+/* ---------- M2: pouch, toasts, inspect card ---------- */
+#hud.ready > .toast,
+#hud.ready > .inspect {
+  transition-delay: 0s;
+}
+.seed-chip .confirm {
+  position: absolute;
+  right: 50px;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: hsl(12, 70%, 62%);
+  color: #fff;
+  font-size: 13px;
+  opacity: 0;
+  scale: 0.9;
+  pointer-events: none;
+  transition:
+    opacity 0.3s var(--ease),
+    scale 0.3s var(--ease);
+}
+.seed-chip.confirming .confirm {
+  opacity: 1;
+  scale: 1;
+}
+
+.toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 26px;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px hsla(200, 40%, 20%, 0.16);
+  pointer-events: auto;
+}
+#hud.ready > .toolbar {
+  transition-delay: 0.6s;
+  transform: none;
+}
+#hud > .toolbar {
+  transform: translateY(20px);
+}
+.toolbar .sep {
+  width: 1px;
+  height: 30px;
+  background: hsla(200, 20%, 30%, 0.15);
+  margin: 0 2px;
+}
+.tool {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  border: none;
+  padding: 7px;
+  cursor: pointer;
+  background: transparent;
+  transition:
+    transform 0.35s var(--ease),
+    background 0.3s ease,
+    box-shadow 0.3s ease;
+}
+.tool svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transition: transform 0.35s var(--ease);
+}
+.tool:hover {
+  background: hsla(40, 60%, 100%, 0.5);
+}
+.tool:active svg {
+  transform: scale(0.86);
+}
+.tool.on {
+  background: hsla(40, 60%, 100%, 0.92);
+  transform: translateY(-6px);
+  box-shadow: 0 8px 18px hsla(200, 40%, 20%, 0.18);
+}
+.tool:focus-visible {
+  outline: 2px solid hsl(200, 60%, 40%);
+  outline-offset: 2px;
+}
+.tool.empty svg {
+  opacity: 0.35;
+  filter: grayscale(0.7);
+}
+.tool .count {
+  position: absolute;
+  right: -2px;
+  top: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: hsl(200, 25%, 22%);
+  color: #fff;
+  font:
+    600 11px/20px ui-rounded,
+    system-ui,
+    sans-serif;
+  text-align: center;
+}
+.tool.bump .count {
+  animation: bump 0.6s var(--ease);
+}
+.tool.bump svg {
+  animation: wiggle 0.6s var(--ease);
+}
+@keyframes bump {
+  30% {
+    scale: 1.45;
+    background: hsl(100, 45%, 42%);
+  }
+}
+@keyframes wiggle {
+  25% {
+    rotate: -10deg;
+  }
+  60% {
+    rotate: 7deg;
+  }
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 92px);
+  translate: -50% 0;
+  margin: 0;
+  max-width: min(86vw, 420px);
+  padding: 9px 16px;
+  border-radius: 14px;
+  background: hsla(200, 25%, 20%, 0.82);
+  color: #fff;
+  text-align: center;
+  font-size: 14px;
+  font-style: italic;
+}
+#hud > .toast {
+  opacity: 0;
+  transform: translateY(8px);
+}
+#hud.ready > .toast.show {
+  opacity: 1;
+  transform: none;
+}
+
+.inspect {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  gap: 4px;
+  min-width: 170px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: hsla(40, 50%, 98%, 0.9);
+  border: 1px solid var(--glass-edge);
+  box-shadow: 0 12px 30px hsla(200, 40%, 20%, 0.18);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 13px;
+  transition:
+    opacity 0.35s var(--ease),
+    scale 0.35s var(--ease) !important;
+  will-change: transform;
+}
+#hud > .inspect {
+  opacity: 0;
+  scale: 0.94;
+}
+#hud.ready > .inspect.show {
+  opacity: 1;
+  scale: 1;
+}
+.inspect strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.i-sub {
+  opacity: 0.6;
+}
+.i-stages {
+  display: flex;
+  gap: 5px;
+  margin: 3px 0;
+}
+.i-stages i {
+  width: 22px;
+  height: 5px;
+  border-radius: 3px;
+  background: hsla(200, 20%, 30%, 0.14);
+  transition: background 0.5s ease;
+}
+.i-stages i.done {
+  background: hsl(var(--hue), 45%, 55%);
+}
+.i-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.i-row > span:first-child {
+  opacity: 0.7;
+  font-size: 12px;
+}
+.i-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: hsla(200, 20%, 30%, 0.12);
+  overflow: hidden;
+}
+.i-bar b {
+  display: block;
+  height: 100%;
+  background: hsl(200, 60%, 58%);
+  transition: width 0.6s var(--ease);
+}
+.i-status {
+  opacity: 0.75;
+  font-size: 12.5px;
+}
+
+.fly {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  pointer-events: none;
+}
+.fly svg {
+  width: 100%;
+  height: 100%;
+}
+.plus {
+  position: absolute;
+  translate: -50% 0;
+  pointer-events: none;
+  font:
+    600 18px ui-rounded,
+    system-ui,
+    sans-serif;
+  color: #fff;
+  text-shadow: 0 2px 8px hsla(200, 40%, 20%, 0.5);
+  animation: plus 1.6s var(--ease) forwards;
+}
+@keyframes plus {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-36px);
+  }
+}
+
+.hint {
+  bottom: calc(env(safe-area-inset-bottom) + 94px) !important;
+}
+@media (max-width: 420px) {
+  .tool {
+    width: 44px;
+    height: 44px;
+    padding: 6px;
+  }
+  .toolbar {
+    gap: 3px;
+    padding: 6px;
+  }
+}

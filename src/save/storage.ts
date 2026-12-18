@@ -1,0 +1,31 @@
+import type { SimSave } from '../sim/sim';
+
+/** localStorage can be missing or throw (private mode, sandboxed frames): never let it break the game. */
+const KEY = (seed: string) => `germoglio:world:${seed}`;
+const LAST = 'germoglio:last';
+
+export function loadWorld(seed: string): SimSave | null {
+  try {
+    const raw = localStorage.getItem(KEY(seed));
+    return raw ? (JSON.parse(raw) as SimSave) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveWorld(save: SimSave) {
+  try {
+    localStorage.setItem(KEY(save.seedCode), JSON.stringify(save));
+    localStorage.setItem(LAST, save.seedCode);
+  } catch {
+    // Nothing to do: the world simply won't persist here.
+  }
+}
+
+export function lastSeed(): string | null {
+  try {
+    return localStorage.getItem(LAST);
+  } catch {
+    return null;
+  }
+}

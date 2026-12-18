@@ -6,8 +6,8 @@ Germoglio is a zen, endless building game for the browser, drawn in 2D isometric
 You never place buildings: you **plant seeds**, and wind, water, light and time
 grow them into walls, houses, bridges, towers and greenhouses.
 
-> Status: **M1 – Foundations** (procedural island, smooth camera, living world).
-> Seeds and growth arrive in M2.
+> Status: **M2 – First sprout** (plant five kinds of seed, watch them grow, water the land).
+> Combinations between neighbouring plants arrive in M3.
 
 ## Play
 
@@ -18,10 +18,23 @@ npm run build        # static build in dist/ (GitHub Pages ready)
 npm run build:single # one self-contained HTML file in dist-single/
 ```
 
-Add `?seed=XXXX-XXXX` to the URL to open a specific island, and `?debug` (or press `F`) for the FPS counter.
+Add `?seed=XXXX-XXXX` to the URL to open a specific island, `?debug` (or press `F`) for the FPS counter and `?speed=10` to make everything grow faster while testing.
 
-**Controls:** drag to pan (with inertia), pinch or mouse wheel to zoom, tap a tile to touch it.
+**Controls:** drag to pan (with inertia), pinch or mouse wheel to zoom. Pick a seed from the pouch and tap the land to plant it, pick the watering can and tap to water, tap a plant to see how it is doing.
 Keyboard: arrows/WASD to pan, `+`/`-` to zoom.
+
+## Seeds
+
+| Seed  | Grows into                                     | Likes                               |
+| ----- | ---------------------------------------------- | ----------------------------------- |
+| Stone | pillar → little wall → turret                  | anywhere, slow and patient          |
+| Wood  | shed → house → tall house                      | some moisture                       |
+| Moss  | lawn → garden → grove, then sows itself nearby | damp soil, grass and meadows        |
+| Glass | crystal → lantern → greenhouse                 | a little moisture                   |
+| Water | puddle → fountain → pond                       | nothing: it wets the land around it |
+
+Growth slows down on dry soil but never stops. Every planted seed that matures gives seeds back to the pouch.
+The world saves itself in the browser.
 
 ## Tech
 
@@ -35,6 +48,8 @@ Keyboard: arrows/WASD to pan, `+`/`-` to zoom.
 src/
   core/    loop, seeded RNG, noise
   world/   island generation
+  sim/     deterministic simulation (moisture, growth, spreading) and seed data tables
+  save/    browser autosave
   render/  isometric projection, terrain cache, living-world effects, renderer
   input/   camera and touch/mouse/keyboard input
   ui/      HUD
@@ -45,7 +60,7 @@ tests/     Vitest suites
 ## Roadmap
 
 1. **M1 Foundations** ✅
-2. M2 First sprout: planting, growth stages, moisture
+2. **M2 First sprout** ✅
 3. M3 Combinations: adjacency and stacking rules, pollen, new seeds
 4. M4 Atmosphere: day/night, seasons, weather, generative audio
 5. M5 Endless: chunked world expansion, biomes, fog
