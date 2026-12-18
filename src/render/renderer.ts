@@ -187,6 +187,28 @@ export class Renderer {
     return { x: (x - c.x) * c.zoom + c.viewW / 2, y: (y - c.y) * c.zoom + c.viewH / 2 };
   }
 
+  /** A pollen bubble close to the screen point (generous radius, for fingers). */
+  pickPollen(sx: number, sy: number): Picked | null {
+    if (!this.sim) return null;
+    let best: Picked | null = null;
+    let bestD = 34;
+    for (const [k, b] of this.plants.bubbleEntries()) {
+      const s = this.worldToScreen(b.x, b.y);
+      const d = Math.hypot(s.x - sx, s.y - sy);
+      if (d < bestD) {
+        bestD = d;
+        best = { gx: k % this.sim.size, gy: Math.floor(k / this.sim.size) };
+      }
+    }
+    return best;
+  }
+
+  /** Screen position of the pollen bubble over a tile, if any. */
+  pollenScreen(p: Picked) {
+    const b = this.plants.bubbleAt(this.sim.idx(p.gx, p.gy));
+    return b ? this.worldToScreen(b.x, b.y) : null;
+  }
+
   hover(p: Picked | null, tone: Tone = 'neutral') {
     if (!p) {
       this.hl.targetAlpha = 0;
@@ -232,6 +254,7 @@ export class Renderer {
   handleEvents(events: SimEvent[]) {
     this.plants.handle(events, this.sim, this.particles);
     for (const e of events) {
+      if (e.type === 'discovered') continue;
       if (e.type === 'watered') {
         const c = this.tileCenter(e);
         this.ripples.push({ x: c.x, y: c.y, age: -0.3, hue: 200 });
@@ -318,7 +341,7 @@ export class Renderer {
     this.living.drawWater(ctx, time, view, m);
     this.living.drawLand(ctx, time, view, m, (i) => this.sim.plants.has(i));
     this.drawHighlight(ctx, dt);
-    this.plants.draw(ctx, this.sim, dt, time, view, m);
+    this.plants.draw(ctx, this.sim, dt, time, view, m, this.living.wind(time).gust);
     this.drawRipples(ctx, dt);
     this.particles.draw(ctx, dt);
     ctx.restore();

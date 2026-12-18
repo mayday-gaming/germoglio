@@ -11,22 +11,48 @@ export interface FormCtx {
   motion: number;
   /** True at night-ish moments for lights; M4 drives this, for now lanterns always glow softly. */
   glow: number;
+  /** Wind gust strength in [0, 1] (windmill sails). */
+  gust: number;
+  /** Combination flags. */
+  greenRoof: boolean;
+  flowers: boolean;
+  /** Stone with walls attached draws just a post: the walls do the rest. */
+  posts: boolean;
+  /** Orientation for bridges and piers, in grid steps. */
+  dir: [number, number];
+  /** Pixels between the tile surface and a bridge deck. */
+  lift: number;
 }
 
-type Form = (ctx: CanvasRenderingContext2D, f: FormCtx) => void;
+export const defaultFormCtx = (): FormCtx => ({
+  variant: 0,
+  time: 0,
+  sway: 0,
+  motion: 1,
+  glow: 1,
+  gust: 0.5,
+  greenRoof: false,
+  flowers: false,
+  posts: false,
+  dir: [1, 0],
+  lift: 0,
+});
 
-const STONE: Hsl = [34, 12, 74];
-const STONE_DARK: Hsl = [30, 10, 62];
-const PLASTER: Hsl = [38, 40, 86];
-const TIMBER: Hsl = [24, 34, 52];
-const ROOFS: Hsl[] = [
+export type Form = (ctx: CanvasRenderingContext2D, f: FormCtx) => void;
+
+export const STONE: Hsl = [34, 12, 74];
+export const STONE_DARK: Hsl = [30, 10, 62];
+export const PLASTER: Hsl = [38, 40, 86];
+export const TIMBER: Hsl = [24, 34, 52];
+const GREEN_ROOF: Hsl = [100, 34, 50];
+export const ROOFS: Hsl[] = [
   [10, 52, 60],
   [200, 22, 52],
   [32, 46, 58],
   [350, 34, 56],
 ];
 const LEAF: Hsl = [104, 34, 52];
-const WATER: Hsl = [196, 52, 70];
+export const WATER: Hsl = [196, 52, 70];
 const GLASS = (a: number) => hsl(186, 60, 86, a);
 
 /** Seedling: a small bulb tinted by the seed, with two leaves swaying. */
@@ -71,8 +97,14 @@ const stone: Form[] = [
     box(ctx, 0.11, 0.11, 20, STONE);
     box(ctx, 0.15, 0.15, 3, STONE_DARK, { z0: 20 });
   },
-  // Little wall with a pillar
+  // Little wall with a pillar (or just a post when real walls are attached)
   (ctx, f) => {
+    if (f.posts) {
+      ellipse(ctx, 0, 1, 10, 5, 'rgba(40,40,40,0.12)');
+      box(ctx, 0.14, 0.14, 17, STONE_DARK);
+      box(ctx, 0.17, 0.17, 3, STONE, { z0: 17 });
+      return;
+    }
     const along = f.variant % 2 === 0;
     const [eu, ev] = along ? [0.42, 0.1] : [0.1, 0.42];
     ellipse(ctx, 0, 2, 22, 9, 'rgba(40,40,40,0.1)');
@@ -111,6 +143,34 @@ const chimneySmoke = (ctx: CanvasRenderingContext2D, x: number, y: number, f: Fo
   }
 };
 
+/** Grass tufts and flowers sitting on the visible slopes of a green roof. */
+function roofGarden(
+  ctx: CanvasRenderingContext2D,
+  eu: number,
+  ev: number,
+  z0: number,
+  rh: number,
+  f: FormCtx,
+) {
+  const apex = { x: 0, y: -z0 - rh };
+  const spots: [number, number, number][] = [
+    [-eu * 0.7, ev, 0.35],
+    [eu * 0.2, ev, 0.3],
+    [eu, ev * 0.1, 0.4],
+    [-eu * 0.2, ev * 0.6, 0.6],
+    [eu * 0.5, -ev * 0.2, 0.55],
+  ];
+  const hues = [350, 48, 280, 20];
+  spots.forEach(([u, v, t], i) => {
+    const b = P(u, v);
+    const x = b.x + (apex.x - b.x) * t;
+    const y = b.y - z0 + (apex.y - (b.y - z0)) * t;
+    circle(ctx, x + f.sway * 0.6, y - 1.5, 3.2, hsl(102, 40, 44));
+    circle(ctx, x + f.sway * 0.6 - 0.8, y - 2.4, 2, hsl(98, 46, 58));
+    if (i % 2 === 0) circle(ctx, x + 1.4, y - 3.6, 1.2, hsl(hues[(i + f.variant) % 4]!, 70, 78));
+  });
+}
+
 const wood: Form[] = [
   sprout(24),
   // Shed
@@ -122,7 +182,7 @@ const wood: Form[] = [
   },
   // House
   (ctx, f) => {
-    const roof = ROOFS[f.variant % ROOFS.length]!;
+    const roof = f.greenRoof ? GREEN_ROOF : ROOFS[f.variant % ROOFS.length]!;
     ellipse(ctx, 0, 3, 22, 11, 'rgba(40,40,40,0.12)');
     box(ctx, 0.3, 0.26, 16, PLASTER);
     faceRect(ctx, 'L', 0.3, 0.26, 0.18, 0.36, 0, 11, hsl(24, 34, 38));
@@ -130,10 +190,11 @@ const wood: Form[] = [
     faceRect(ctx, 'R', 0.3, 0.26, 0.35, 0.6, 6, 12, hsl(205, 35, 34));
     box(ctx, 0.31, 0.27, 1.5, TIMBER, { z0: 15 });
     pyramid(ctx, 0.3, 0.26, 16.5, 15, roof);
+    if (f.greenRoof) roofGarden(ctx, 0.3, 0.26, 16.5, 15, f);
   },
   // Tall house with chimney
   (ctx, f) => {
-    const roof = ROOFS[f.variant % ROOFS.length]!;
+    const roof = f.greenRoof ? GREEN_ROOF : ROOFS[f.variant % ROOFS.length]!;
     ellipse(ctx, 0, 3, 24, 12, 'rgba(40,40,40,0.12)');
     box(ctx, 0.32, 0.28, 16, PLASTER);
     faceRect(ctx, 'L', 0.32, 0.28, 0.16, 0.34, 0, 11, hsl(24, 34, 38));
@@ -146,6 +207,7 @@ const wood: Form[] = [
     faceRect(ctx, 'R', 0.29, 0.25, 0.4, 0.6, 22, 28, hsl(205, 35, 34));
     box(ctx, 0.06, 0.06, 16, STONE_DARK, { ou: 0.12, ov: -0.12, z0: 26 });
     pyramid(ctx, 0.29, 0.25, 31, 15, roof);
+    if (f.greenRoof) roofGarden(ctx, 0.29, 0.25, 31, 15, f);
     const c = P(0.12, -0.12);
     chimneySmoke(ctx, c.x, c.y - 44, f);
   },
@@ -280,7 +342,24 @@ const glass: Form[] = [
       [0.2, 0.15],
     ] as const) {
       const p = P(u, v);
-      bush(ctx, p.x, p.y, 4.5, f, 115);
+      bush(ctx, p.x, p.y, 4.5, f, f.flowers ? 96 : 115);
+      if (f.flowers) {
+        const hues = [340, 45, 290, 12];
+        circle(
+          ctx,
+          p.x - 1.5 + f.sway,
+          p.y - 7,
+          1.7,
+          hsl(hues[(Math.round(u * 10) + f.variant) & 3]!, 75, 74),
+        );
+        circle(
+          ctx,
+          p.x + 2 + f.sway,
+          p.y - 5,
+          1.4,
+          hsl(hues[(Math.round(v * 10) + 1) & 3]!, 75, 78),
+        );
+      }
     }
     box(ctx, eu, ev, 15, [186, 55, 82], { alpha: 0.42 });
     pyramid(ctx, eu, ev, 15, 13, [186, 55, 84], { alpha: 0.45, overhang: 0 });
@@ -379,7 +458,187 @@ const water: Form[] = [
   },
 ];
 
-export const FORMS: Record<SeedKind, Form[]> = { stone, wood, moss, glass, water };
+// ---------- Rare seeds ----------
+
+const BRONZE = hsl(42, 62, 56);
+
+const bell: Form[] = [
+  sprout(44),
+  // Base of the bell tower
+  (ctx) => {
+    ellipse(ctx, 0, 2, 16, 8, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.26, 0.26, 14, STONE);
+    box(ctx, 0.28, 0.28, 2, STONE_DARK, { z0: 14 });
+  },
+  // Bell tower with empty belfry
+  (ctx) => {
+    ellipse(ctx, 0, 3, 18, 9, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.24, 0.24, 34, STONE);
+    faceRect(ctx, 'L', 0.24, 0.24, 0.35, 0.65, 26, 33, hsl(210, 20, 30));
+    faceRect(ctx, 'R', 0.24, 0.24, 0.35, 0.65, 26, 33, hsl(210, 20, 26));
+    box(ctx, 0.27, 0.27, 3, STONE_DARK, { z0: 34 });
+  },
+  // Bell tower with a swinging bell and a roof
+  (ctx, f) => {
+    ellipse(ctx, 0, 3, 20, 10, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.24, 0.24, 34, STONE);
+    faceRect(ctx, 'L', 0.24, 0.24, 0.4, 0.6, 0, 10, hsl(24, 30, 32));
+    box(ctx, 0.27, 0.27, 3, STONE_DARK, { z0: 34 });
+    const e = 0.2;
+    for (const [u, v] of [
+      [-e, -e],
+      [e, -e],
+      [-e, e],
+    ] as const)
+      box(ctx, 0.04, 0.04, 13, STONE, { ou: u, ov: v, z0: 37 });
+    // The bell swings gently, as if someone just rang it.
+    ctx.save();
+    ctx.translate(0, -48);
+    ctx.rotate(Math.sin(f.time * 1.4 + f.variant) * 0.22 * f.motion);
+    ctx.fillStyle = BRONZE;
+    ctx.beginPath();
+    ctx.moveTo(-2.5, 0);
+    ctx.quadraticCurveTo(-3.5, 4, -6, 9);
+    ctx.lineTo(6, 9);
+    ctx.quadraticCurveTo(3.5, 4, 2.5, 0);
+    ctx.closePath();
+    ctx.fill();
+    circle(ctx, 0, 10, 1.4, hsl(30, 40, 30));
+    ctx.restore();
+    box(ctx, 0.04, 0.04, 13, STONE, { ou: e, ov: e, z0: 37 });
+    pyramid(ctx, 0.27, 0.27, 50, 16, ROOFS[0]!);
+  },
+];
+
+const mill: Form[] = [
+  sprout(14),
+  // Wooden base
+  (ctx) => {
+    ellipse(ctx, 0, 2, 16, 8, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.24, 0.24, 12, TIMBER);
+    pyramid(ctx, 0.24, 0.24, 12, 6, [30, 30, 46]);
+  },
+  // Tower with a cap
+  (ctx) => {
+    ellipse(ctx, 0, 3, 18, 9, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.26, 0.26, 14, PLASTER);
+    box(ctx, 0.2, 0.2, 14, PLASTER, { z0: 14 });
+    faceRect(ctx, 'L', 0.26, 0.26, 0.4, 0.6, 0, 9, hsl(24, 34, 38));
+    pyramid(ctx, 0.21, 0.21, 28, 10, ROOFS[0]!);
+  },
+  // Windmill: the sails turn faster when the wind gusts
+  (ctx, f) => {
+    ellipse(ctx, 0, 3, 20, 10, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.26, 0.26, 14, PLASTER);
+    box(ctx, 0.2, 0.2, 14, PLASTER, { z0: 14 });
+    faceRect(ctx, 'L', 0.26, 0.26, 0.4, 0.6, 0, 9, hsl(24, 34, 38));
+    faceRect(ctx, 'L', 0.2, 0.2, 0.4, 0.6, 18, 23, hsl(205, 35, 40));
+    pyramid(ctx, 0.21, 0.21, 28, 10, ROOFS[0]!);
+    const hub = { x: -8, y: -30 };
+    const spin = f.time * (0.5 + f.gust * 1.6) * Math.max(0.25, f.motion) + f.variant;
+    ctx.save();
+    ctx.translate(hub.x, hub.y);
+    ctx.scale(0.75, 1);
+    for (let k = 0; k < 4; k++) {
+      const a = spin + (k * Math.PI) / 2;
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      ctx.strokeStyle = hsl(24, 30, 34);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(c * 24, sn * 24);
+      ctx.stroke();
+      // Sail cloth on one side of each arm.
+      const px = -sn * 5;
+      const py = c * 5;
+      ctx.fillStyle = 'rgba(250,246,236,0.92)';
+      ctx.beginPath();
+      ctx.moveTo(c * 7, sn * 7);
+      ctx.lineTo(c * 23, sn * 23);
+      ctx.lineTo(c * 23 + px, sn * 23 + py);
+      ctx.lineTo(c * 7 + px, sn * 7 + py);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    circle(ctx, hub.x, hub.y, 2, hsl(24, 30, 30));
+  },
+];
+
+const stripes = (ctx: CanvasRenderingContext2D, e: number, h: number) => {
+  for (let z = 6; z < h - 4; z += 12) {
+    faceRect(ctx, 'L', e, e, 0, 1, z, z + 6, hsl(4, 58, 58));
+    faceRect(ctx, 'R', e, e, 0, 1, z, z + 6, hsl(4, 52, 48));
+  }
+};
+
+/** A soft rotating beam, used by lighthouses and beacon towers. */
+export function beam(ctx: CanvasRenderingContext2D, x: number, y: number, f: FormCtx, len = 110) {
+  const a = f.time * 0.7 * Math.max(0.3, f.motion) + f.variant;
+  const dx = Math.cos(a);
+  const dy = Math.sin(a) * 0.5;
+  const nx = -dy;
+  const ny = dx;
+  const g = ctx.createLinearGradient(x, y, x + dx * len, y + dy * len);
+  g.addColorStop(0, `rgba(255,240,190,${(0.38 * f.glow).toFixed(3)})`);
+  g.addColorStop(1, 'rgba(255,240,190,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + dx * len + nx * 14, y + dy * len + ny * 7);
+  ctx.lineTo(x + dx * len - nx * 14, y + dy * len - ny * 7);
+  ctx.closePath();
+  ctx.fill();
+}
+
+export const glowAt = glow;
+
+const lighthouse: Form[] = [
+  sprout(0),
+  // Plinth
+  (ctx) => {
+    ellipse(ctx, 0, 2, 18, 9, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.3, 0.3, 8, STONE);
+  },
+  // Striped tower
+  (ctx) => {
+    ellipse(ctx, 0, 3, 18, 9, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.3, 0.3, 6, STONE);
+    box(ctx, 0.2, 0.2, 34, [40, 30, 94], { z0: 6 });
+    ctx.save();
+    ctx.translate(0, -6);
+    stripes(ctx, 0.2, 34);
+    ctx.restore();
+  },
+  // Lighthouse with lantern, gallery and turning beam
+  (ctx, f) => {
+    ellipse(ctx, 0, 3, 20, 10, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.3, 0.3, 6, STONE);
+    box(ctx, 0.2, 0.2, 34, [40, 30, 94], { z0: 6 });
+    ctx.save();
+    ctx.translate(0, -6);
+    stripes(ctx, 0.2, 34);
+    ctx.restore();
+    box(ctx, 0.26, 0.26, 2.5, [24, 20, 32], { z0: 40 });
+    box(ctx, 0.13, 0.13, 9, [46, 90, 82], { z0: 42.5, alpha: 0.95 });
+    pyramid(ctx, 0.15, 0.15, 51.5, 8, [4, 52, 50], { overhang: 0.02 });
+    const pulse = 0.85 + 0.15 * Math.sin(f.time * 2);
+    glow(ctx, 0, -47, 34, 0.45 * pulse * f.glow);
+    beam(ctx, 0, -47, f);
+  },
+];
+
+export const FORMS: Record<SeedKind, Form[]> = {
+  stone,
+  wood,
+  moss,
+  glass,
+  water,
+  bell,
+  mill,
+  lighthouse,
+};
 
 /** Rough height of each form, used for occlusion and particle origins. */
 export const FORM_HEIGHT: Record<SeedKind, number[]> = {
@@ -388,4 +647,7 @@ export const FORM_HEIGHT: Record<SeedKind, number[]> = {
   moss: [12, 6, 12, 40],
   glass: [12, 28, 32, 30],
   water: [12, 4, 22, 8],
+  bell: [12, 16, 38, 66],
+  mill: [12, 18, 38, 52],
+  lighthouse: [12, 8, 40, 60],
 };
