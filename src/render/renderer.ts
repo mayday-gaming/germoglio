@@ -142,7 +142,8 @@ export class Renderer {
       cam.viewW / (maxX - minX + TILE_W * 3),
       cam.viewH / (maxY - minY + TILE_H * 6),
     );
-    const target = cam.clampZoom(Math.min(1.2, fit));
+    // On narrow phones, start close enough to see what grows; the rest is a drag away.
+    const target = cam.clampZoom(Math.min(1.2, Math.max(fit, cam.viewW < 600 ? 0.5 : 0)));
     cam.zoom = target * 0.82;
     cam.zoomTo(target);
   }
