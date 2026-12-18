@@ -4,6 +4,7 @@ import { isWater, tileAt, type Island } from '../world/island';
 import { defaultFormCtx, type Form, type FormCtx } from './forms';
 import { isoX, isoY, LEVEL_H, WATER_DROP } from './iso';
 import type { Particles } from './particles';
+import { setRoofSnow } from './shapes';
 import { drawCanal, drawWall, formFor, heightOf } from './specials';
 import { drawTile, surfaceLevel } from './terrain';
 
@@ -50,12 +51,33 @@ const FALL_TIME = 0.5;
 
 type View = { minX: number; maxX: number; minY: number; maxY: number };
 
+/** What the sky is doing right now, as the plants need it. */
+export interface Atmos {
+  gust: number;
+  leafHue: number;
+  /** 0..1 snow cover. */
+  snow: number;
+  /** 0..1 darkness. */
+  night: number;
+}
+
+/** A warm light in world space, drawn additively after the night tint. */
+export interface Light {
+  x: number;
+  y: number;
+  r: number;
+  hue: number;
+  a: number;
+}
+
 /** Draws plants, walls, canals and pollen with smooth transitions. */
 export class PlantLayer {
   private anims = new Map<number, Anim>();
   private bubbles = new Map<number, Bubble>();
   private lostBubbles: Bubble[] = [];
   private f: FormCtx = defaultFormCtx();
+  /** Lights collected during the last draw. */
+  lights: Light[] = [];
 
   reset() {
     this.anims.clear();
@@ -322,13 +344,19 @@ export class PlantLayer {
     time: number,
     view: View,
     motion: number,
-    gust: number,
+    atmos: Atmos,
   ) {
     const island = sim.island;
     const f = this.f;
     f.time = time;
     f.motion = motion;
-    f.gust = gust;
+    f.gust = atmos.gust;
+    f.leafHue = atmos.leafHue;
+    f.snow = atmos.snow;
+    f.night = atmos.night;
+    f.glow = 0.3 + 0.7 * atmos.night;
+    setRoofSnow(atmos.snow * 0.85);
+    this.lights.length = 0;
     this.syncBubbles(sim);
 
     // One painter's list for plants and links, ordered by depth.
@@ -374,6 +402,7 @@ export class PlantLayer {
       this.drawPlant(ctx, sim, p, dt, time, view, motion);
     }
 
+    setRoofSnow(0);
     this.drawBubbles(ctx, dt, time, motion);
 
     // Forget animations for plants that no longer exist.
@@ -457,6 +486,7 @@ export class PlantLayer {
     ctx.scale(sx, Math.max(0.001, sy));
     formFor(p)(ctx, f);
     ctx.restore();
+    if (f.night > 0.02) this.collectLights(p, c.x, c.y);
 
     // Taller terrain in front must stay in front.
     const lvl = tileAt(island, p.gx, p.gy)!.level;
@@ -468,6 +498,35 @@ export class PlantLayer {
         if (!t || t.level <= lvl || isWater(t.kind)) continue;
         drawTile(ctx, island, p.gx + i, p.gy + j);
       }
+  }
+
+  /** Where this plant glows at night: windows, lanterns, beacons. */
+  private collectLights(p: Plant, x: number, y: number) {
+    const add = (dy: number, r: number, a: number, hue = 40) =>
+      this.lights.push({ x, y: y - dy, r, hue, a });
+    const s = p.stage;
+    if (p.form === 'beacon') {
+      if (s >= 2) add(44, s === 3 ? 70 : 45, s === 3 ? 0.9 : 0.6);
+      return;
+    }
+    switch (p.kind) {
+      case 'wood':
+        if (p.form === 'bridge') {
+          if (s === 3) add(-2, 18, 0.25);
+        } else if (s >= 2) add(heightOf(p) * 0.35, 24, 0.45);
+        break;
+      case 'glass':
+        if (s === 2) add(24, 44, 0.85);
+        if (s === 3) add(10, 34, 0.45, p.form === 'flowery' ? 60 : 160);
+        break;
+      case 'lighthouse':
+        if (s === 3) add(47, 80, 1);
+        break;
+      case 'bell':
+      case 'mill':
+        if (s >= 2) add(14, 18, 0.35);
+        break;
+    }
   }
 
   /** Pollen bubbles: soft glowing spheres that bob above mature plants. */

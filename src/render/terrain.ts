@@ -1,6 +1,11 @@
 import { isWater, tileAt, type Island } from '../world/island';
 import { isoX, isoY, LEVEL_H, TILE_H, TILE_W, WATER_DROP } from './iso';
-import { hsl, TERRAIN } from './palette';
+import type { Season } from '../sim/clock';
+import { hsl, terrainColour } from './palette';
+
+/** Season used by drawTile; the renderer sets it before drawing. */
+let currentSeason: Season = 'spring';
+export const setTerrainSeason = (s: Season) => (currentSeason = s);
 
 export interface TerrainBounds {
   minX: number;
@@ -26,7 +31,13 @@ export const surfaceLevel = (level: number, water: boolean) =>
  * Renders the static terrain into an offscreen canvas at `scale`.
  * Called rarely (new island, or when zoom settles at a new resolution).
  */
-export function renderTerrain(island: Island, scale: number): HTMLCanvasElement {
+export function renderTerrain(
+  island: Island,
+  scale: number,
+  season: Season = currentSeason,
+): HTMLCanvasElement {
+  const previous = currentSeason;
+  currentSeason = season;
   const b = terrainBounds(island);
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(b.width * scale);
@@ -41,6 +52,7 @@ export function renderTerrain(island: Island, scale: number): HTMLCanvasElement 
     for (let gx = Math.max(0, s - n + 1); gx <= Math.min(n - 1, s); gx++)
       drawTile(ctx, island, gx, s - gx);
   }
+  currentSeason = previous;
   return canvas;
 }
 
@@ -50,7 +62,7 @@ export function drawTile(ctx: CanvasRenderingContext2D, island: Island, gx: numb
   if (tile.kind === 'deep') return; // open sea is drawn live as background
   const water = isWater(tile.kind);
   const lvl = surfaceLevel(tile.level, water);
-  const [h, sat, l0] = TERRAIN[tile.kind];
+  const [h, sat, l0] = terrainColour(tile.kind, currentSeason);
 
   // Light comes from the top-left: slopes facing it get brighter.
   const back = tileAt(island, gx - 1, gy);

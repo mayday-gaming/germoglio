@@ -22,6 +22,12 @@ export interface FormCtx {
   dir: [number, number];
   /** Pixels between the tile surface and a bridge deck. */
   lift: number;
+  /** Foliage hue for the current season. */
+  leafHue: number;
+  /** 0..1 snow on roofs and bushes (winter). */
+  snow: number;
+  /** 0..1 how dark it is: lamps and windows light up. */
+  night: number;
 }
 
 export const defaultFormCtx = (): FormCtx => ({
@@ -36,6 +42,9 @@ export const defaultFormCtx = (): FormCtx => ({
   posts: false,
   dir: [1, 0],
   lift: 0,
+  leafHue: 104,
+  snow: 0,
+  night: 0,
 });
 
 export type Form = (ctx: CanvasRenderingContext2D, f: FormCtx) => void;
@@ -51,7 +60,6 @@ export const ROOFS: Hsl[] = [
   [32, 46, 58],
   [350, 34, 56],
 ];
-const LEAF: Hsl = [104, 34, 52];
 export const WATER: Hsl = [196, 52, 70];
 const GLASS = (a: number) => hsl(186, 60, 86, a);
 
@@ -219,21 +227,29 @@ const bush = (
   y: number,
   r: number,
   f: FormCtx,
-  hue = LEAF[0],
+  hue = f.leafHue,
 ) => {
   const s = f.sway * r * 0.15;
   ellipse(ctx, x, y + 1, r * 1.1, r * 0.5, 'rgba(30,50,20,0.15)');
   circle(ctx, x + s, y - r * 0.8, r, hsl(hue, 34, 44));
   circle(ctx, x + s - r * 0.25, y - r * 1.05, r * 0.65, hsl(hue, 38, 56));
+  if (f.snow > 0.05)
+    circle(
+      ctx,
+      x + s - r * 0.15,
+      y - r * 1.3,
+      r * 0.55,
+      `rgba(250,252,255,${(0.9 * f.snow).toFixed(3)})`,
+    );
 };
 
 const moss: Form[] = [
   sprout(110),
   // Lawn
   (ctx, f) => {
-    patch(ctx, 0.42, hsl(100, 42, 52));
-    patch(ctx, 0.3, hsl(98, 46, 58), 0.9);
-    ctx.strokeStyle = hsl(100, 36, 40);
+    patch(ctx, 0.42, hsl(f.leafHue, 42, 52 + f.snow * 30));
+    patch(ctx, 0.3, hsl(f.leafHue - 2, 46, 58 + f.snow * 28), 0.9);
+    ctx.strokeStyle = hsl(f.leafHue, 36, 40);
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     for (let i = 0; i < 9; i++) {
@@ -245,8 +261,8 @@ const moss: Form[] = [
   },
   // Garden
   (ctx, f) => {
-    patch(ctx, 0.44, hsl(100, 40, 50));
-    patch(ctx, 0.32, hsl(98, 44, 56), 0.9);
+    patch(ctx, 0.44, hsl(f.leafHue, 40, 50 + f.snow * 30));
+    patch(ctx, 0.32, hsl(f.leafHue - 2, 44, 56 + f.snow * 28), 0.9);
     const spots = [
       [-0.25, -0.2, 6],
       [0.25, -0.15, 5],
@@ -265,15 +281,15 @@ const moss: Form[] = [
   },
   // Grove: a tree with bushes
   (ctx, f) => {
-    patch(ctx, 0.46, hsl(102, 38, 48));
-    patch(ctx, 0.34, hsl(100, 42, 54), 0.9);
+    patch(ctx, 0.46, hsl(f.leafHue, 38, 48 + f.snow * 30));
+    patch(ctx, 0.34, hsl(f.leafHue - 2, 42, 54 + f.snow * 28), 0.9);
     const b = P(0.28, 0.2);
     bush(ctx, b.x, b.y, 5, f);
     ellipse(ctx, 2, 1, 16, 7, 'rgba(30,50,20,0.18)');
     ctx.fillStyle = hsl(26, 32, 38);
     ctx.fillRect(-1.8, -16, 3.6, 16);
     const s = f.sway * 2.5;
-    const hue = f.variant === 3 ? 34 : LEAF[0];
+    const hue = f.variant === 3 ? (f.leafHue > 60 ? 34 : 14) : f.leafHue;
     circle(ctx, s - 7, -20, 9, hsl(hue, 34, 42));
     circle(ctx, s + 7, -21, 9, hsl(hue, 34, 40));
     circle(ctx, s, -28, 11, hsl(hue, 36, 48));

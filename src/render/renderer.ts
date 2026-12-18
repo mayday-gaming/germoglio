@@ -5,9 +5,17 @@ import { isWater, tileAt, type Island } from '../world/island';
 import { LivingWorld } from './fx';
 import { isoX, isoY, TILE_H, TILE_W, toGrid } from './iso';
 import { SEA_BOTTOM, SEA_TOP } from './palette';
+import { Atmosphere, type AtmosState } from './atmosphere';
 import { Particles } from './particles';
 import { PlantLayer } from './plants';
-import { renderTerrain, surfaceLevel, terrainBounds, type TerrainBounds } from './terrain';
+import {
+  renderTerrain,
+  setTerrainSeason,
+  surfaceLevel,
+  terrainBounds,
+  type TerrainBounds,
+} from './terrain';
+import type { Season } from '../sim/clock';
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
@@ -39,6 +47,14 @@ export class Renderer {
   private living!: LivingWorld;
   private plants = new PlantLayer();
   private particles = new Particles();
+  private atmosphere = new Atmosphere();
+  private fireflies: { x: number; y: number; phase: number }[] = [];
+  /** Season the terrain cache was painted for, and the previous cache while cross-fading. */
+  private cacheSeason: Season = 'spring';
+  private oldCache: HTMLCanvasElement | null = null;
+  private seasonFade = 1;
+  /** Last computed sky, for the HUD and the audio. */
+  atmos: AtmosState | null = null;
   private time = 0;
 
   /** 0 → 1 while the island emerges; drives fades on island change. */
@@ -95,9 +111,13 @@ export class Renderer {
       this.sim = sim;
       this.bounds = terrainBounds(island);
       this.living = new LivingWorld(island);
+      this.fireflies = this.living.fireflySpots(60);
       this.plants.reset();
       this.cacheScale = this.idealCacheScale(this.camera.targetZoom);
-      this.cache = renderTerrain(island, this.cacheScale);
+      this.cacheSeason = sim.clock.season;
+      this.oldCache = null;
+      this.seasonFade = 1;
+      this.cache = renderTerrain(island, this.cacheScale, this.cacheSeason);
       this.reveal = 0;
       this.frameIsland(island);
       this.hl.alpha = this.hl.targetAlpha = 0;
@@ -289,12 +309,29 @@ export class Renderer {
     });
     this.living.update(dt, time);
 
+    const clock = this.sim.clock;
+    setTerrainSeason(clock.season);
+    const atmos = this.atmosphere.compute(clock, this.living.wind(time).gust);
+    this.atmos = atmos;
+
+    // A new season repaints the land, cross-fading over a few seconds.
+    if (clock.season !== this.cacheSeason) {
+      this.oldCache = this.cache;
+      this.cacheSeason = clock.season;
+      this.cache = renderTerrain(this.island, this.cacheScale, clock.season);
+      this.seasonFade = 0;
+    }
+    if (this.seasonFade < 1) {
+      this.seasonFade = Math.min(1, this.seasonFade + dt / 5);
+      if (this.seasonFade >= 1) this.oldCache = null;
+    }
+
     // Re-rasterise terrain when zoom settles at a noticeably different scale.
-    if (cam.zoomStill > 0.25) {
+    if (cam.zoomStill > 0.25 && !this.oldCache) {
       const ideal = this.idealCacheScale(cam.zoom);
       if (Math.abs(ideal / this.cacheScale - 1) > 0.18) {
         this.cacheScale = ideal;
-        this.cache = renderTerrain(this.island, ideal);
+        this.cache = renderTerrain(this.island, ideal, this.cacheSeason);
       }
     }
 
@@ -327,27 +364,46 @@ export class Renderer {
     ctx.globalAlpha = appear;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(
-      this.cache,
-      b.minX,
-      b.minY + rise,
-      this.cache.width / this.cacheScale,
-      this.cache.height / this.cacheScale,
-    );
+    const blit = (c: HTMLCanvasElement) =>
+      ctx.drawImage(
+        c,
+        b.minX,
+        b.minY + rise,
+        c.width / this.cacheScale,
+        c.height / this.cacheScale,
+      );
+    if (this.oldCache) {
+      blit(this.oldCache);
+      ctx.globalAlpha = appear * easeInOutSine(this.seasonFade);
+    }
+    blit(this.cache);
+    ctx.globalAlpha = appear;
 
     ctx.save();
     ctx.translate(0, rise);
     this.drawMoisture(ctx, dt, view);
     this.living.drawWater(ctx, time, view, m);
-    this.living.drawLand(ctx, time, view, m, (i) => this.sim.plants.has(i));
+    this.living.drawLand(ctx, time, view, m, (i) => this.sim.plants.has(i), atmos.season);
     this.drawHighlight(ctx, dt);
-    this.plants.draw(ctx, this.sim, dt, time, view, m, this.living.wind(time).gust);
+    this.plants.draw(ctx, this.sim, dt, time, view, m, atmos);
     this.drawRipples(ctx, dt);
     this.particles.draw(ctx, dt);
     ctx.restore();
 
-    this.living.drawClouds(ctx);
+    this.living.drawClouds(ctx, 1 + atmos.overcast * 2.5);
     ctx.globalAlpha = 1;
+
+    // Light of the hour, then lamps and fireflies glowing through it.
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.atmosphere.tint(ctx, W, H, atmos);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(0, rise);
+    this.atmosphere.lights(ctx, this.plants.lights, atmos, time, this.fireflies, m);
+    ctx.restore();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.atmosphere.weather(ctx, W, H, this.dpr, dt, atmos, this.living.wind(time).dx, m);
 
     // Soft vignette for depth.
     ctx.setTransform(1, 0, 0, 1, 0, 0);

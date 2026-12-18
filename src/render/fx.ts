@@ -1,7 +1,8 @@
 import { mulberry32, seedFromString } from '../core/rng';
 import { isWater, tileAt, type Island } from '../world/island';
 import { isoX, isoY, TILE_H, TILE_W } from './iso';
-import { hsl } from './palette';
+import type { Season } from '../sim/clock';
+import { BLADE, hsl } from './palette';
 import { surfaceLevel } from './terrain';
 
 /** Living details drawn every frame on top of the cached terrain. */
@@ -161,6 +162,17 @@ export class LivingWorld {
       });
   }
 
+  /** A few spots in the grass where fireflies dance on summer nights. */
+  fireflySpots(count: number) {
+    const out: { x: number; y: number; phase: number }[] = [];
+    if (!this.blades.length) return out;
+    for (let i = 0; i < count; i++) {
+      const b = this.blades[(i * 7919) % this.blades.length]!;
+      out.push({ x: b.x, y: b.y - 6, phase: i * 1.7 });
+    }
+    return out;
+  }
+
   /** Wind: a slow-turning direction with gentle gusts. */
   wind(time: number) {
     const gust = 0.6 + 0.4 * Math.sin(time * 0.23) * Math.sin(time * 0.071 + 1.3);
@@ -222,12 +234,14 @@ export class LivingWorld {
     view: { minX: number; maxX: number; minY: number; maxY: number },
     motion: number,
     occupied: (tile: number) => boolean = () => false,
+    season: Season = 'spring',
   ) {
     const w = this.wind(time);
     const strength = (0.25 + w.gust * 0.35) * motion;
     ctx.lineCap = 'round';
     ctx.lineWidth = 1.3;
-    ctx.strokeStyle = hsl(100, 30, 44, 0.85);
+    const [bh, bs, bl] = BLADE[season];
+    ctx.strokeStyle = hsl(bh, bs, bl, 0.85);
     ctx.beginPath();
     for (const b of this.blades) {
       if (occupied(b.tile)) continue;
@@ -238,7 +252,10 @@ export class LivingWorld {
     }
     ctx.stroke();
 
+    // Flowers rest in winter and thin out in autumn.
+    if (season === 'winter') return;
     for (const f of this.flowers) {
+      if (season === 'autumn' && f.phase > 2) continue;
       if (occupied(f.tile)) continue;
       if (f.x < view.minX || f.x > view.maxX || f.y < view.minY || f.y > view.maxY) continue;
       const sway = Math.sin(time * 1.5 + f.x * 0.02 + f.phase) * strength;
@@ -259,14 +276,14 @@ export class LivingWorld {
   }
 
   /** Slow cloud shadows gliding over everything. */
-  drawClouds(ctx: CanvasRenderingContext2D) {
+  drawClouds(ctx: CanvasRenderingContext2D, density = 1) {
     for (const c of this.clouds) {
       ctx.save();
       ctx.translate(c.x, c.y);
       ctx.scale(1, c.stretch);
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, c.r);
-      g.addColorStop(0, 'rgba(40,60,80,0.10)');
-      g.addColorStop(0.6, 'rgba(40,60,80,0.05)');
+      g.addColorStop(0, `rgba(40,60,80,${(0.1 * density).toFixed(3)})`);
+      g.addColorStop(0.6, `rgba(40,60,80,${(0.05 * density).toFixed(3)})`);
       g.addColorStop(1, 'rgba(40,60,80,0)');
       ctx.fillStyle = g;
       ctx.fillRect(-c.r, -c.r, c.r * 2, c.r * 2);

@@ -9,6 +9,10 @@ export const P = (u: number, v: number) => ({
 
 export type Hsl = [number, number, number];
 
+/** 0..1 snow resting on roofs; set per frame by the plant layer. */
+let roofSnow = 0;
+export const setRoofSnow = (k: number) => (roofSnow = k);
+
 function poly(ctx: CanvasRenderingContext2D, pts: { x: number; y: number }[], fill: string) {
   ctx.fillStyle = fill;
   ctx.beginPath();
@@ -62,7 +66,10 @@ export function pyramid(
   const B = e(P(ou - eu - overhang, ov - ev - overhang));
   const c0 = P(ou, ov);
   const apex = { x: c0.x, y: c0.y - z0 - rh };
-  const [h, s, l] = c;
+  const [h, s0, l0] = c;
+  // Snow pales the roof toward white.
+  const s = s0 * (1 - roofSnow * 0.85);
+  const l = l0 + (93 - l0) * roofSnow;
   poly(ctx, [B, R, apex], hsl(h, s, l + 6, alpha));
   poly(ctx, [L, B, apex], hsl(h, s, l + 2, alpha));
   poly(ctx, [L, F, apex], hsl(h, s, l - 4, alpha));
