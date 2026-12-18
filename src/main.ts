@@ -9,7 +9,8 @@ import { tickFor } from './sim/clock';
 import { MAX_STAGE, SEEDS } from './sim/data/seeds';
 import { Sim, plantName, type PlantResult } from './sim/sim';
 import { createHud, type Inspect } from './ui/hud';
-import { generateIsland } from './world/island';
+import { BIOMES } from './world/biomes';
+import { createWorld } from './world/world';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new Renderer(canvas);
@@ -51,7 +52,7 @@ const hud = createHud(document.getElementById('hud')!, {
 });
 
 function loadIsland(code: string, instant = false) {
-  const next = new Sim(generateIsland(code));
+  const next = new Sim(createWorld(code));
   const saved = loadWorld(code);
   if (saved) next.load(saved);
   renderer.setWorld(next, instant, () => {
@@ -235,6 +236,14 @@ startLoop({
         else if (e.type === 'collected') audio.collected();
         else if (e.type === 'transformed' && e.form) audio.transformed();
         else if (e.type === 'discovered') audio.discovered();
+        else if (e.type === 'revealed') {
+          audio.discovered();
+          const gifts = Object.entries(e.gift)
+            .map(([k, n]) => `${n} ${SEEDS[k as keyof typeof SEEDS].name.toLowerCase()}`)
+            .join(', ');
+          hud.announce(t.newLand(BIOMES[e.biome].name), t.gifts(gifts));
+          hud.setPouch(sim.pouch);
+        }
       }
       for (const e of events)
         if (e.type === 'discovered') hud.setDiscovered(sim.discovered, true);
@@ -250,6 +259,7 @@ startLoop({
     if (skyTimer <= 0 && renderer.atmos) {
       skyTimer = 0.25;
       hud.setSky(sim.clock);
+      hud.setVitality(sim.progress(), sim.island.revealed.size);
       let bells = 0;
       for (const p of sim.plants.values()) if (p.kind === 'bell' && p.stage === MAX_STAGE) bells++;
       const a = renderer.atmos;

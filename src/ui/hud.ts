@@ -35,6 +35,10 @@ export interface Hud {
   setDiscovered: (found: Set<SeedKind>, announce?: boolean) => void;
   /** Day, season and weather in the little sky pill. */
   setSky: (clock: Clock) => void;
+  /** How close the village is to lifting the next fog bank, and lands found. */
+  setVitality: (progress: number, lands: number) => void;
+  /** A new land appeared: a longer, happier message. */
+  announce: (title: string, detail: string) => void;
 }
 
 interface HudOptions {
@@ -65,6 +69,12 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <span class="sky-text"></span>
       <span class="sky-weather"></span>
     </div>
+    <button class="vital" aria-label="${t.vitality}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-5-3-8-7-8-11a8 8 0 0 1 16 0c0 4-3 8-8 11z" fill="hsl(104,40%,52%)"/><path d="M12 20V9M12 13l-3-3M12 15l3-3" stroke="hsl(104,40%,92%)" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+      <span class="vital-bar"><b></b></span>
+      <span class="vital-text"></span>
+    </button>
+    <div class="banner" role="status" aria-live="polite"><strong></strong><span></span></div>
     <div class="sound">
       <button class="icon-btn mute" aria-label="${t.mute}" title="${t.mute}"></button>
       <button class="icon-btn open-vol" aria-label="${t.soundSettings}" title="${t.soundSettings}" aria-expanded="false">${SPEAKER.sliders}</button>
@@ -135,6 +145,19 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     opts.onAudioChange({ music: Number(musicIn.value) / 100 }),
   );
   sfxIn.addEventListener('input', () => opts.onAudioChange({ sfx: Number(sfxIn.value) / 100 }));
+
+  // ---- Vitality ----
+  const vitalBtn = $<HTMLButtonElement>('.vital');
+  const vitalBar = $('.vital-bar b');
+  const vitalText = $('.vital-text');
+  const banner = $('.banner');
+  let bannerTimer = 0;
+  vitalBtn.addEventListener('click', () => {
+    clearTimeout(toastTimer);
+    toastEl.textContent = t.vitalityHint;
+    toastEl.classList.add('show');
+    toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), 4200);
+  });
 
   // ---- Sky pill ----
   const skyEl = $('.sky');
@@ -305,6 +328,19 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       skyWeather.innerHTML = w === 'clear' ? '' : SKY_ICON[w];
       skyWeather.title = t.weather[w];
       skyWeather.setAttribute('aria-label', t.weather[w]);
+    },
+    setVitality(progress, lands) {
+      vitalBar.style.width = `${Math.round(progress * 100)}%`;
+      vitalBtn.classList.toggle('full', progress >= 0.999);
+      const label = t.lands(lands);
+      if (vitalText.textContent !== label) vitalText.textContent = label;
+    },
+    announce(title, detail) {
+      banner.querySelector('strong')!.textContent = title;
+      banner.querySelector('span')!.textContent = detail;
+      banner.classList.add('show');
+      clearTimeout(bannerTimer);
+      bannerTimer = window.setTimeout(() => banner.classList.remove('show'), 5200);
     },
     setDiscovered(found, announce = false) {
       for (const b of buttons) {

@@ -32,6 +32,12 @@ const it = {
   music: 'Musica',
   effects: 'Effetti e ambiente',
   soundSettings: 'Volumi',
+  vitality: 'Vita del villaggio',
+  lands: (n: number) => (n === 1 ? '1 terra' : `${n} terre`),
+  vitalityHint:
+    'Fai crescere e combinare le piante: quando la barra è piena la nebbia si dirada e compare una nuova terra',
+  newLand: (name: string) => `La nebbia si dirada: ${name}!`,
+  gifts: (list: string) => `In dono: ${list}`,
 };
 
 export type Strings = typeof it;
@@ -69,6 +75,12 @@ const en: Strings = {
   music: 'Music',
   effects: 'Effects and ambience',
   soundSettings: 'Volume',
+  vitality: 'Village life',
+  lands: (n: number) => (n === 1 ? '1 land' : `${n} lands`),
+  vitalityHint:
+    'Grow and combine plants: when the bar is full the fog lifts and a new land appears',
+  newLand: (name: string) => `The fog lifts: ${name}!`,
+  gifts: (list: string) => `Gifts: ${list}`,
 };
 
 export const strings = { it, en };

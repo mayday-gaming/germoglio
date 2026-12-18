@@ -6,8 +6,8 @@ Germoglio is a zen, endless building game for the browser, drawn in 2D isometric
 You never place buildings: you **plant seeds**, and wind, water, light and time
 grow them into walls, houses, bridges, towers and greenhouses.
 
-> Status: **M4 – Atmosphere** (day and night, seasons, weather, night lights, generative music).
-> The endless world (new islands beyond the fog) arrives in M5.
+> Status: **M5 – Endless** (village life lifts the fog: new islets with their own biomes).
+> Inhabitants, events and photo mode arrive in M6.
 
 ## Play
 
@@ -57,6 +57,23 @@ and special combinations carry **rare seeds**:
 | Windmill   | a house next to a garden | a windmill whose sails follow the wind   |
 | Lighthouse | a tower with a beacon    | a striped lighthouse with a turning beam |
 
+## The goal: new lands
+
+The **village life** bar fills as plants grow, combine and mature (rare plants count extra). When it is full,
+the fog on the horizon lifts and a **new islet** appears, with its own biome and a gift of seeds.
+A ribbon of shallow water joins it to the island it grew from, so you can build a bridge across.
+Each new land asks for a slightly livelier village. The fog over the next land thins as you get close.
+
+| Biome         | Looks like                                 | Gift                        |
+| ------------- | ------------------------------------------ | --------------------------- |
+| Meadow        | gentle green land                          | moss and wood               |
+| Cliffs        | high rocky land                            | stone and a lighthouse seed |
+| Marsh         | low land full of pools                     | water and glass             |
+| Birch wood    | white birches that change with the seasons | wood and a windmill seed    |
+| Snowy plateau | snow and rock all year                     | glass and a bell seed       |
+
+The world holds 121 lands in an 11×11 grid around the home island.
+
 ## Time, weather and sound
 
 - A day lasts **6 minutes**; each season lasts 4 days, so a whole year is about an hour and a half of play.
@@ -81,7 +98,7 @@ and special combinations carry **rare seeds**:
 ```
 src/
   core/    loop, seeded RNG, noise
-  world/   island generation
+  world/   home island, chunked world, biomes, islets and shallow ribbons
   sim/     deterministic simulation (clock, weather, moisture, growth, combinations, pollen) and data tables
   audio/   generative music, effects and ambience (Web Audio)
   save/    browser autosave
@@ -98,6 +115,6 @@ tests/     Vitest suites
 2. **M2 First sprout** ✅
 3. **M3 Combinations** ✅
 4. **M4 Atmosphere** ✅
-5. M5 Endless: chunked world expansion, biomes, fog
+5. **M5 Endless** ✅
 6. M6 Life & events: inhabitants, generative event engine, photo mode, offline growth
 7. M7 Polish: saves, settings, i18n, mobile performance, Pages deploy
