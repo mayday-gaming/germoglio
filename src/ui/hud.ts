@@ -1,6 +1,8 @@
 import { t } from '../i18n';
 import { BASE_SEEDS, SEED_ORDER, SEEDS, type SeedKind } from '../sim/data/seeds';
-import { SEED_ICON, WATERING_CAN } from './icons';
+import type { AudioSettings } from '../audio/engine';
+import type { Clock } from '../sim/clock';
+import { SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN } from './icons';
 
 export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | null;
 
@@ -31,12 +33,16 @@ export interface Hud {
   inspecting: () => boolean;
   /** Show the buttons of seeds found so far; `announce` celebrates new ones. */
   setDiscovered: (found: Set<SeedKind>, announce?: boolean) => void;
+  /** Day, season and weather in the little sky pill. */
+  setSky: (clock: Clock) => void;
 }
 
 interface HudOptions {
   onNewIsland: () => void;
   hasProgress: () => boolean;
   onToolChange: (tool: Tool) => void;
+  audio: AudioSettings;
+  onAudioChange: (s: Partial<AudioSettings>) => void;
 }
 
 /** Quiet overlay: title, world seed, the seed pouch, toasts and the inspect card. */
@@ -53,6 +59,21 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <span class="confirm">${t.confirmNew}</span>
+    </div>
+    <div class="sky" aria-live="polite">
+      <span class="sky-icon sun">${SKY_ICON.sun}</span><span class="sky-icon moon">${SKY_ICON.moon}</span>
+      <span class="sky-text"></span>
+      <span class="sky-weather"></span>
+    </div>
+    <div class="sound">
+      <button class="icon-btn mute" aria-label="${t.mute}" title="${t.mute}"></button>
+      <button class="icon-btn open-vol" aria-label="${t.soundSettings}" title="${t.soundSettings}" aria-expanded="false">${SPEAKER.sliders}</button>
+      <div class="vol" role="group" aria-label="${t.soundSettings}">
+        <label for="vol-music">${t.music}</label>
+        <input id="vol-music" type="range" min="0" max="100" step="1" />
+        <label for="vol-sfx">${t.effects}</label>
+        <input id="vol-sfx" type="range" min="0" max="100" step="1" />
+      </div>
     </div>
     <p class="hint">${t.hint}</p>
     <p class="toast" role="status" aria-live="polite"></p>
@@ -83,6 +104,43 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   const inspectEl = $('.inspect');
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('.tool')];
   requestAnimationFrame(() => root.classList.add('ready'));
+
+  // ---- Sound controls: a big mute button and a small volume panel ----
+  const muteBtn = $<HTMLButtonElement>('.mute');
+  const volBtn = $<HTMLButtonElement>('.open-vol');
+  const volPanel = $('.vol');
+  const musicIn = $<HTMLInputElement>('#vol-music');
+  const sfxIn = $<HTMLInputElement>('#vol-sfx');
+  let muted = opts.audio.muted;
+  const paintMute = () => {
+    muteBtn.innerHTML = muted ? SPEAKER.off : SPEAKER.on;
+    muteBtn.setAttribute('aria-label', muted ? t.unmute : t.mute);
+    muteBtn.title = muted ? t.unmute : t.mute;
+    muteBtn.classList.toggle('off', muted);
+  };
+  paintMute();
+  musicIn.value = String(Math.round(opts.audio.music * 100));
+  sfxIn.value = String(Math.round(opts.audio.sfx * 100));
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    paintMute();
+    opts.onAudioChange({ muted });
+  });
+  volBtn.addEventListener('click', () => {
+    const open = !volPanel.classList.contains('open');
+    volPanel.classList.toggle('open', open);
+    volBtn.setAttribute('aria-expanded', String(open));
+  });
+  musicIn.addEventListener('input', () =>
+    opts.onAudioChange({ music: Number(musicIn.value) / 100 }),
+  );
+  sfxIn.addEventListener('input', () => opts.onAudioChange({ sfx: Number(sfxIn.value) / 100 }));
+
+  // ---- Sky pill ----
+  const skyEl = $('.sky');
+  const skyText = $('.sky-text');
+  const skyWeather = $('.sky-weather');
+  let skyKey = '';
 
   let tool: Tool = { type: 'seed', kind: 'moss' };
   let confirmTimer = 0;
@@ -236,6 +294,18 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       inspectEl.classList.remove('show');
     },
     inspecting: () => inspectEl.classList.contains('show'),
+    setSky(clock) {
+      const isNight = clock.daylight < 0.35;
+      skyEl.classList.toggle('night', isNight);
+      const w = clock.weather.intensity > 0.15 ? clock.weather.kind : 'clear';
+      const key = `${clock.day}|${clock.season}|${w}`;
+      if (key === skyKey) return;
+      skyKey = key;
+      skyText.textContent = `${t.day(clock.day)} · ${t.seasons[clock.season]}`;
+      skyWeather.innerHTML = w === 'clear' ? '' : SKY_ICON[w];
+      skyWeather.title = t.weather[w];
+      skyWeather.setAttribute('aria-label', t.weather[w]);
+    },
     setDiscovered(found, announce = false) {
       for (const b of buttons) {
         const k = b.dataset.seed as SeedKind | undefined;

@@ -13,3 +13,19 @@ export const SEED_ICON: Record<SeedKind, string> = {
 };
 
 export const WATERING_CAN = `<svg viewBox="0 0 32 32"><path d="M7 13h14v9a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3z" fill="hsl(200,30%,62%)"/><path d="M21 15l7-5" stroke="hsl(200,30%,52%)" stroke-width="2.4" stroke-linecap="round"/><path d="M10 13a4 4 0 0 1 8 0" stroke="hsl(200,30%,46%)" stroke-width="2" fill="none"/><circle cx="29" cy="8.5" r="1" fill="hsl(198,70%,70%)"/><circle cx="27" cy="6" r="0.8" fill="hsl(198,70%,70%)"/></svg>`;
+
+export const SKY_ICON = {
+  sun: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="hsl(44,95%,62%)"/><g stroke="hsl(40,90%,55%)" stroke-width="1.8" stroke-linecap="round"><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></g></svg>`,
+  moon: `<svg viewBox="0 0 24 24"><path d="M16.5 15.5A7 7 0 0 1 9 5a7.5 7.5 0 1 0 10 10 7 7 0 0 1-2.5.5z" fill="hsl(225,38%,62%)"/><circle cx="18" cy="5" r="0.9" fill="hsl(220,40%,90%)"/><circle cx="20.5" cy="9" r="0.6" fill="hsl(220,40%,90%)"/></svg>`,
+  clear: ``,
+  cloudy: `<svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 18z" fill="hsl(210,15%,80%)"/></svg>`,
+  rain: `<svg viewBox="0 0 24 24"><path d="M7 14h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 14z" fill="hsl(210,15%,74%)"/><g stroke="hsl(205,60%,60%)" stroke-width="1.8" stroke-linecap="round"><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/></g></svg>`,
+  snow: `<svg viewBox="0 0 24 24"><path d="M7 14h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 14z" fill="hsl(210,15%,80%)"/><g fill="hsl(205,40%,72%)"><circle cx="8" cy="18" r="1.3"/><circle cx="12" cy="20" r="1.3"/><circle cx="16" cy="18" r="1.3"/></g></svg>`,
+  breeze: `<svg viewBox="0 0 24 24"><g stroke="hsl(200,20%,55%)" stroke-width="1.8" fill="none" stroke-linecap="round"><path d="M3 9h11a3 3 0 1 0-3-3"/><path d="M3 14h15a3 3 0 1 1-3 3"/></g><path d="M18 8c2 0 3 1 3 2-1.5 0-3-.5-3-2z" fill="hsl(28,70%,55%)"/></svg>`,
+};
+
+export const SPEAKER = {
+  on: `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9h3.5L12 5v14l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`,
+  off: `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9h3.5L12 5v14l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  sliders: `<svg viewBox="0 0 24 24" width="18" height="18"><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h14"/></g><g fill="currentColor"><circle cx="9" cy="6" r="2.4"/><circle cx="15" cy="12" r="2.4"/><circle cx="7" cy="18" r="2.4"/></g></svg>`,
+};

@@ -502,3 +502,114 @@ canvas:active {
     box-shadow: 0 0 0 0 hsla(45, 90%, 60%, 0);
   }
 }
+
+/* ---------- M4: sky pill and sound controls ---------- */
+.sky {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 74px);
+  left: calc(env(safe-area-inset-left) + 16px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 6px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 13px;
+}
+.sky-icon {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  transition:
+    opacity 1.2s ease,
+    transform 1.2s var(--ease);
+}
+.sky-icon svg,
+.sky-weather svg {
+  width: 100%;
+  height: 100%;
+}
+.sky-icon.moon {
+  position: absolute;
+  left: 6px;
+  opacity: 0;
+  transform: rotate(-40deg) scale(0.6);
+}
+.sky.night .sky-icon.sun {
+  opacity: 0;
+  transform: rotate(60deg) scale(0.6);
+}
+.sky.night .sky-icon.moon {
+  opacity: 1;
+  transform: none;
+}
+.sky-weather {
+  width: 20px;
+  height: 20px;
+  display: grid;
+}
+.sky-weather:empty {
+  display: none;
+}
+
+.sound {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 74px);
+  right: calc(env(safe-area-inset-right) + 14px);
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+.sound .icon-btn {
+  width: 40px;
+  height: 40px;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.sound .icon-btn.off {
+  color: hsl(12, 55%, 50%);
+}
+.vol {
+  position: absolute;
+  right: 0;
+  top: 50px;
+  width: 220px;
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: hsla(40, 50%, 98%, 0.94);
+  border: 1px solid var(--glass-edge);
+  box-shadow: 0 12px 30px hsla(200, 40%, 20%, 0.18);
+  font-size: 13px;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity 0.3s var(--ease),
+    transform 0.3s var(--ease);
+}
+.vol.open {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.vol label {
+  opacity: 0.75;
+}
+.vol input[type='range'] {
+  width: 100%;
+  accent-color: hsl(200, 45%, 45%);
+  height: 28px;
+}
+@media (max-width: 420px) {
+  .sky {
+    font-size: 12px;
+  }
+}

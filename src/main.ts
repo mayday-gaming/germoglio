@@ -1,9 +1,11 @@
+import { AudioEngine } from './audio/engine';
 import { startLoop } from './core/loop';
 import { randomSeedCode } from './core/rng';
 import { t } from './i18n';
 import { attachInput } from './input/input';
 import { Renderer, type Picked, type Tone } from './render/renderer';
 import { lastSeed, loadWorld, saveWorld } from './save/storage';
+import { tickFor } from './sim/clock';
 import { MAX_STAGE, SEEDS } from './sim/data/seeds';
 import { Sim, plantName, type PlantResult } from './sim/sim';
 import { createHud, type Inspect } from './ui/hud';
@@ -19,10 +21,24 @@ renderer.showFps = params.has('debug');
 /** Debug only: `?speed=10` makes everything grow ten times faster. */
 const speed = Math.max(0.1, Math.min(50, Number(params.get('speed')) || 1));
 
-let sim: Sim;
+let sim!: Sim;
 let inspected: Picked | null = null;
 
+const audio = new AudioEngine();
+// Browsers only allow sound after a gesture: unlock on the first touch or click.
+const unlockAudio = () => {
+  audio.unlock();
+  if (audio.running) {
+    window.removeEventListener('pointerdown', unlockAudio, true);
+    window.removeEventListener('keydown', unlockAudio, true);
+  }
+};
+window.addEventListener('pointerdown', unlockAudio, true);
+window.addEventListener('keydown', unlockAudio, true);
+
 const hud = createHud(document.getElementById('hud')!, {
+  audio: audio.settings,
+  onAudioChange: (s) => audio.setSettings(s),
   onNewIsland: () => {
     saveWorld(sim.save());
     loadIsland(randomSeedCode());
@@ -57,13 +73,18 @@ function loadIsland(code: string, instant = false) {
 }
 
 loadIsland(params.get('seed')?.toUpperCase() || lastSeed() || randomSeedCode(), true);
+// Debug only: `?day=13&hour=21` jumps the clock (day 1-4 spring, 5-8 summer, 9-12 autumn, 13-16 winter).
+if (params.has('day') || params.has('hour')) {
+  sim.tick = tickFor(Number(params.get('day')) || 1, (Number(params.get('hour')) || 9) / 24);
+  sim.step(0.05);
+}
 renderer.showMoisture = hud.tool()?.type === 'water';
 
 function inspectInfo(p: Picked): Inspect | null {
   const plant = sim.plants.get(sim.idx(p.gx, p.gy));
   if (!plant) return null;
   const def = SEEDS[plant.kind];
-  const factor = sim.growthFactor(plant);
+  const factor = sim.thirstFactor(plant);
   const status =
     plant.stage >= MAX_STAGE
       ? t.mature
@@ -171,6 +192,7 @@ attachInput(canvas, renderer.camera, {
       navigator.vibrate?.(10);
     } else {
       renderer.tap(p, 'bad');
+      audio.denied();
       hud.toast(plantMessage(r, SEEDS[tool.kind].name));
       navigator.vibrate?.([8, 40, 8]);
     }
@@ -191,15 +213,29 @@ window.addEventListener('resize', () => renderer.resize());
 // Autosave: every few seconds and whenever the page is hidden.
 const persist = () => sim && saveWorld(sim.save());
 setInterval(persist, 5000);
-document.addEventListener('visibilitychange', () => document.hidden && persist());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) persist();
+  audio.setHidden(document.hidden);
+});
 window.addEventListener('pagehide', persist);
 
+let skyTimer = 0;
 startLoop({
   update: (tickDt) => sim.step(tickDt * speed),
   render: (_alpha, frameDt, time) => {
     const events = sim.drainEvents();
     if (events.length) {
       renderer.handleEvents(events);
+      for (const e of events) {
+        if (e.type === 'planted' || e.type === 'stacked') audio.planted();
+        else if (e.type === 'grew') {
+          audio.grew(e.stage);
+          if (e.kind === 'bell' && e.stage === MAX_STAGE) audio.ringBell();
+        } else if (e.type === 'watered') audio.watered();
+        else if (e.type === 'collected') audio.collected();
+        else if (e.type === 'transformed' && e.form) audio.transformed();
+        else if (e.type === 'discovered') audio.discovered();
+      }
       for (const e of events)
         if (e.type === 'discovered') hud.setDiscovered(sim.discovered, true);
         else if (e.type === 'reward') {
@@ -209,6 +245,16 @@ startLoop({
         }
     }
     renderer.render(frameDt, time);
+    // The sky pill and the soundscape follow the world a few times per second.
+    skyTimer -= frameDt;
+    if (skyTimer <= 0 && renderer.atmos) {
+      skyTimer = 0.25;
+      hud.setSky(sim.clock);
+      let bells = 0;
+      for (const p of sim.plants.values()) if (p.kind === 'bell' && p.stage === MAX_STAGE) bells++;
+      const a = renderer.atmos;
+      audio.update({ night: a.night, rain: a.rain, gust: a.gust, season: a.season, bells });
+    }
     if (inspected && hud.inspecting()) hud.moveInspect(inspectInfo(inspected), anchorOf(inspected));
   },
 });

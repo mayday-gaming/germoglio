@@ -6,8 +6,8 @@ Germoglio is a zen, endless building game for the browser, drawn in 2D isometric
 You never place buildings: you **plant seeds**, and wind, water, light and time
 grow them into walls, houses, bridges, towers and greenhouses.
 
-> Status: **M3 – Combinations** (neighbours and stacking change what grows; pollen and rare seeds).
-> Day, night, seasons and sound arrive in M4.
+> Status: **M4 – Atmosphere** (day and night, seasons, weather, night lights, generative music).
+> The endless world (new islands beyond the fog) arrives in M5.
 
 ## Play
 
@@ -18,7 +18,7 @@ npm run build        # static build in dist/ (GitHub Pages ready)
 npm run build:single # one self-contained HTML file in dist-single/
 ```
 
-Add `?seed=XXXX-XXXX` to the URL to open a specific island, `?debug` (or press `F`) for the FPS counter and `?speed=10` to make everything grow faster while testing.
+Add `?seed=XXXX-XXXX` to the URL to open a specific island, `?debug` (or press `F`) for the FPS counter `?speed=10` to make everything grow faster and `?day=13&hour=21` to jump to a moment (days 1–4 spring, 5–8 summer, 9–12 autumn, 13–16 winter) while testing.
 
 **Controls:** drag to pan (with inertia), pinch or mouse wheel to zoom. Pick a seed from the pouch and tap the land (or a mature plant) to plant it, pick the watering can and tap to water, tap a plant to see how it is doing, tap a pollen bubble to collect it.
 Keyboard: arrows/WASD to pan, `+`/`-` to zoom.
@@ -57,6 +57,19 @@ and special combinations carry **rare seeds**:
 | Windmill   | a house next to a garden | a windmill whose sails follow the wind   |
 | Lighthouse | a tower with a beacon    | a striped lighthouse with a turning beam |
 
+## Time, weather and sound
+
+- A day lasts **6 minutes**; each season lasts 4 days, so a whole year is about an hour and a half of play.
+- Spring grows fastest, winter slowest. Glass grows mostly in daylight.
+- Weather changes every couple of minutes, depending on the season: clear skies, clouds, rain (which waters
+  the whole island), snow in winter, windy days with leaves in autumn.
+- The land, the trees and the roofs change colour with the seasons; snow settles in winter.
+- At night windows, lanterns, beacons and lighthouses light up, and fireflies come out in spring and summer.
+- **Generative ambient music** made with Web Audio, no sound files: slow pads and sparse pentatonic notes,
+  brighter by day and softer at night. Every growing plant plays a note in tune with the current chord.
+  Sea, wind, rain, summer crickets and bell towers are synthesised too.
+- Big mute button, separate volumes for music and effects, all remembered.
+
 ## Tech
 
 - TypeScript (strict) + Vite + Canvas 2D, no game engine
@@ -69,7 +82,8 @@ and special combinations carry **rare seeds**:
 src/
   core/    loop, seeded RNG, noise
   world/   island generation
-  sim/     deterministic simulation (moisture, growth, combinations, pollen) and data tables
+  sim/     deterministic simulation (clock, weather, moisture, growth, combinations, pollen) and data tables
+  audio/   generative music, effects and ambience (Web Audio)
   save/    browser autosave
   render/  isometric projection, terrain cache, living-world effects, renderer
   input/   camera and touch/mouse/keyboard input
@@ -83,7 +97,7 @@ tests/     Vitest suites
 1. **M1 Foundations** ✅
 2. **M2 First sprout** ✅
 3. **M3 Combinations** ✅
-4. M4 Atmosphere: day/night, seasons, weather, generative audio
+4. **M4 Atmosphere** ✅
 5. M5 Endless: chunked world expansion, biomes, fog
 6. M6 Life & events: inhabitants, generative event engine, photo mode, offline growth
 7. M7 Polish: saves, settings, i18n, mobile performance, Pages deploy

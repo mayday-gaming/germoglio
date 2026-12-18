@@ -22,6 +22,16 @@ const it = {
   discovered: (name: string) => `Hai scoperto un seme nuovo: ${name}!`,
   on: (name: string) => `su ${name.toLowerCase()}`,
   hasPollen: 'C’è del polline: toccalo per raccoglierlo',
+  day: (n: number) => `Giorno ${n}`,
+  seasons: { spring: 'Primavera', summer: 'Estate', autumn: 'Autunno', winter: 'Inverno' },
+  weather: { clear: 'Sereno', cloudy: 'Nuvoloso', rain: 'Pioggia', snow: 'Neve', breeze: 'Vento' },
+  night: 'Notte',
+  sound: 'Suono',
+  mute: 'Silenzia',
+  unmute: 'Riattiva il suono',
+  music: 'Musica',
+  effects: 'Effetti e ambiente',
+  soundSettings: 'Volumi',
 };
 
 export type Strings = typeof it;
@@ -49,6 +59,16 @@ const en: Strings = {
   discovered: (name: string) => `You found a new seed: ${name}!`,
   on: (name: string) => `on ${name.toLowerCase()}`,
   hasPollen: 'There is pollen: tap it to collect',
+  day: (n: number) => `Day ${n}`,
+  seasons: { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' },
+  weather: { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', snow: 'Snow', breeze: 'Windy' },
+  night: 'Night',
+  sound: 'Sound',
+  mute: 'Mute',
+  unmute: 'Unmute',
+  music: 'Music',
+  effects: 'Effects and ambience',
+  soundSettings: 'Volume',
 };
 
 export const strings = { it, en };
