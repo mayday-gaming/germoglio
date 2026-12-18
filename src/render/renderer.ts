@@ -1,9 +1,12 @@
 import { damp } from '../core/loop';
 import { Camera } from '../input/camera';
+import type { Sim, SimEvent } from '../sim/sim';
 import { isWater, tileAt, type Island } from '../world/island';
 import { LivingWorld } from './fx';
 import { isoX, isoY, TILE_H, TILE_W, toGrid } from './iso';
 import { SEA_BOTTOM, SEA_TOP } from './palette';
+import { Particles } from './particles';
+import { PlantLayer } from './plants';
 import { renderTerrain, surfaceLevel, terrainBounds, type TerrainBounds } from './terrain';
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -13,16 +16,7 @@ interface Ripple {
   x: number;
   y: number;
   age: number;
-}
-interface Particle {
-  alive: boolean;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  age: number;
-  life: number;
-  size: number;
+  hue: number;
 }
 
 export interface Picked {
@@ -30,15 +24,21 @@ export interface Picked {
   gy: number;
 }
 
+/** How the highlighted tile reacts: neutral, "you can plant here", or "not here". */
+export type Tone = 'neutral' | 'ok' | 'bad';
+
 export class Renderer {
   readonly ctx: CanvasRenderingContext2D;
   readonly camera: Camera;
   private dpr = 1;
   private island!: Island;
+  private sim!: Sim;
   private bounds!: TerrainBounds;
   private cache!: HTMLCanvasElement;
   private cacheScale = 1;
   private living!: LivingWorld;
+  private plants = new PlantLayer();
+  private particles = new Particles();
   private time = 0;
 
   /** 0 → 1 while the island emerges; drives fades on island change. */
@@ -46,19 +46,23 @@ export class Renderer {
   private fadingOut: (() => void) | null = null;
   private fadeOut = 0;
 
-  // Selection highlight eases toward its target tile.
-  private hl = { x: 0, y: 0, alpha: 0, targetAlpha: 0, tx: 0, ty: 0, linger: 0 };
-  private ripples: Ripple[] = [];
-  private particles: Particle[] = Array.from({ length: 96 }, () => ({
-    alive: false,
+  // Selection highlight eases toward its target tile and tone.
+  private hl = {
     x: 0,
     y: 0,
-    vx: 0,
-    vy: 0,
-    age: 0,
-    life: 1,
-    size: 1,
-  }));
+    alpha: 0,
+    targetAlpha: 0,
+    tx: 0,
+    ty: 0,
+    linger: 0,
+    bad: 0,
+    badTarget: 0,
+    shake: 0,
+  };
+  private ripples: Ripple[] = [];
+  /** 0 → 1: moisture overlay visibility (shown while the watering can is in hand). */
+  private moistureShown = 0;
+  showMoisture = false;
 
   /** 1 = full motion; lower with prefers-reduced-motion. */
   motion = 1;
@@ -83,56 +87,64 @@ export class Renderer {
     this.camera.viewH = h;
   }
 
-  /** Smoothly swap to a new island: fade the old one out, then let the new one emerge. */
-  setIsland(island: Island, instant = false) {
+  /** Smoothly swap to a new world: fade the old one out, then let the new one emerge. */
+  setWorld(sim: Sim, instant = false, onSwap?: () => void) {
+    const island = sim.island;
     const apply = () => {
       this.island = island;
+      this.sim = sim;
       this.bounds = terrainBounds(island);
       this.living = new LivingWorld(island);
+      this.plants.reset();
       this.cacheScale = this.idealCacheScale(this.camera.targetZoom);
       this.cache = renderTerrain(island, this.cacheScale);
       this.reveal = 0;
-      // Frame the land itself, not the whole grid.
-      let sx = 0;
-      let sy = 0;
-      let count = 0;
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minY = Infinity;
-      let maxY = -Infinity;
-      for (let gy = 0; gy < island.size; gy++)
-        for (let gx = 0; gx < island.size; gx++) {
-          const t = tileAt(island, gx, gy)!;
-          if (isWater(t.kind)) continue;
-          const x = isoX(gx, gy);
-          const y = isoY(gx, gy, t.level);
-          sx += x;
-          sy += y;
-          count++;
-          minX = Math.min(minX, x);
-          maxX = Math.max(maxX, x);
-          minY = Math.min(minY, y);
-          maxY = Math.max(maxY, y);
-        }
-      this.camera.x = count ? sx / count : 0;
-      this.camera.y = count ? sy / count : 0;
-      this.camera.vx = this.camera.vy = 0;
-      // Gentle "arrival" zoom that fits the island on any screen.
-      const fit = Math.min(
-        this.camera.viewW / (maxX - minX + TILE_W * 3),
-        this.camera.viewH / (maxY - minY + TILE_H * 6),
-      );
-      const target = this.camera.clampZoom(Math.min(1.2, fit));
-      this.camera.zoom = target * 0.82;
-      this.camera.zoomTo(target);
+      this.frameIsland(island);
       this.hl.alpha = this.hl.targetAlpha = 0;
       this.ripples = [];
+      onSwap?.();
     };
     if (instant || !this.island) apply();
     else {
       this.fadeOut = 0;
       this.fadingOut = apply;
     }
+  }
+
+  /** Frame the land itself, not the whole grid, with a gentle arrival zoom. */
+  private frameIsland(island: Island) {
+    let sx = 0;
+    let sy = 0;
+    let count = 0;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let gy = 0; gy < island.size; gy++)
+      for (let gx = 0; gx < island.size; gx++) {
+        const t = tileAt(island, gx, gy)!;
+        if (isWater(t.kind)) continue;
+        const x = isoX(gx, gy);
+        const y = isoY(gx, gy, t.level);
+        sx += x;
+        sy += y;
+        count++;
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+    const cam = this.camera;
+    cam.x = count ? sx / count : 0;
+    cam.y = count ? sy / count : 0;
+    cam.vx = cam.vy = 0;
+    const fit = Math.min(
+      cam.viewW / (maxX - minX + TILE_W * 3),
+      cam.viewH / (maxY - minY + TILE_H * 6),
+    );
+    const target = cam.clampZoom(Math.min(1.2, fit));
+    cam.zoom = target * 0.82;
+    cam.zoomTo(target);
   }
 
   private idealCacheScale(zoom: number) {
@@ -164,12 +176,17 @@ export class Renderer {
     return best;
   }
 
-  private tileCenter(p: Picked) {
+  tileCenter(p: Picked) {
     const t = tileAt(this.island, p.gx, p.gy)!;
     return { x: isoX(p.gx, p.gy), y: isoY(p.gx, p.gy, surfaceLevel(t.level, isWater(t.kind))) };
   }
 
-  hover(p: Picked | null) {
+  worldToScreen(x: number, y: number) {
+    const c = this.camera;
+    return { x: (x - c.x) * c.zoom + c.viewW / 2, y: (y - c.y) * c.zoom + c.viewH / 2 };
+  }
+
+  hover(p: Picked | null, tone: Tone = 'neutral') {
     if (!p) {
       this.hl.targetAlpha = 0;
       return;
@@ -182,29 +199,42 @@ export class Renderer {
     this.hl.tx = c.x;
     this.hl.ty = c.y;
     this.hl.targetAlpha = 1;
+    this.hl.badTarget = tone === 'bad' ? 1 : 0;
   }
 
-  tap(p: Picked) {
-    this.hover(p);
+  /** Feedback for a touch: highlight, ripple, a little shake when it's not allowed. */
+  tap(p: Picked, tone: Tone = 'neutral', hue = 50) {
+    this.hover(p, tone);
     this.hl.linger = 1.4;
     const c = this.tileCenter(p);
-    this.ripples.push({ x: c.x, y: c.y, age: 0 });
-    let spawned = 0;
-    for (const q of this.particles) {
-      if (q.alive) continue;
-      const a = Math.random() * Math.PI * 2;
-      const sp = 14 + Math.random() * 22;
-      Object.assign(q, {
-        alive: true,
-        x: c.x + Math.cos(a) * 6,
-        y: c.y + Math.sin(a) * 3,
-        vx: Math.cos(a) * sp,
-        vy: -18 - Math.random() * 26,
-        age: 0,
-        life: 0.9 + Math.random() * 0.7,
-        size: 1 + Math.random() * 1.6,
+    if (tone === 'bad') {
+      this.hl.shake = 1;
+      return;
+    }
+    this.ripples.push({ x: c.x, y: c.y, age: 0, hue });
+    if (tone === 'neutral')
+      this.particles.burst({
+        x: c.x,
+        y: c.y,
+        count: 10,
+        hue: 50,
+        sat: 90,
+        light: 90,
+        speed: 24,
+        up: 24,
+        gravity: -4,
+        life: 1.2,
       });
-      if (++spawned >= 12) break;
+  }
+
+  /** Simulation events → animations and particles. */
+  handleEvents(events: SimEvent[]) {
+    this.plants.handle(events, this.sim, this.particles);
+    for (const e of events) {
+      if (e.type === 'watered') {
+        const c = this.tileCenter(e);
+        this.ripples.push({ x: c.x, y: c.y, age: -0.3, hue: 200 });
+      }
     }
   }
 
@@ -214,7 +244,7 @@ export class Renderer {
     if (frameDt > 0) this.fps += (1 / frameDt - this.fps) * 0.05;
     const cam = this.camera;
 
-    // Island transitions.
+    // World transitions.
     if (this.fadingOut) {
       this.fadeOut = Math.min(1, this.fadeOut + dt / 0.55);
       if (this.fadeOut >= 1) {
@@ -283,13 +313,15 @@ export class Renderer {
 
     ctx.save();
     ctx.translate(0, rise);
+    this.drawMoisture(ctx, dt, view);
     this.living.drawWater(ctx, time, view, m);
-    this.living.drawLand(ctx, time, view, m);
+    this.living.drawLand(ctx, time, view, m, (i) => this.sim.plants.has(i));
+    this.drawHighlight(ctx, dt);
+    this.plants.draw(ctx, this.sim, dt, time, view, m);
+    this.drawRipples(ctx, dt);
+    this.particles.draw(ctx, dt);
     ctx.restore();
-    ctx.globalAlpha = 1;
 
-    this.drawInteraction(ctx, dt);
-    ctx.globalAlpha = appear;
     this.living.drawClouds(ctx);
     ctx.globalAlpha = 1;
 
@@ -310,14 +342,76 @@ export class Renderer {
 
     if (this.showFps) {
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(8 * this.dpr, H - 30 * this.dpr, 70 * this.dpr, 22 * this.dpr);
+      ctx.fillRect(8 * this.dpr, 8 * this.dpr + 70 * this.dpr, 70 * this.dpr, 22 * this.dpr);
       ctx.fillStyle = '#fff';
       ctx.font = `${12 * this.dpr}px ui-monospace, monospace`;
-      ctx.fillText(`${this.fps.toFixed(0)} fps`, 16 * this.dpr, H - 14 * this.dpr);
+      ctx.fillText(`${this.fps.toFixed(0)} fps`, 16 * this.dpr, 24 * this.dpr + 70 * this.dpr);
     }
   }
 
-  private drawInteraction(ctx: CanvasRenderingContext2D, dt: number) {
+  /**
+   * Damp soil looks darker. With the watering can in hand, a soft blue wash
+   * shows how wet every tile is, fading in and out.
+   */
+  private drawMoisture(
+    ctx: CanvasRenderingContext2D,
+    dt: number,
+    view: { minX: number; maxX: number; minY: number; maxY: number },
+  ) {
+    this.moistureShown += ((this.showMoisture ? 1 : 0) - this.moistureShown) * damp(6, dt);
+    const sim = this.sim;
+    const n = sim.size;
+    const hw = TILE_W / 2;
+    const hh = TILE_H / 2;
+    // Buckets keep the number of fills tiny.
+    const darkBuckets: Path2D[] = Array.from({ length: 5 }, () => new Path2D());
+    const blueBuckets: Path2D[] = Array.from({ length: 5 }, () => new Path2D());
+    let anyDark = false;
+    let anyBlue = false;
+    for (let gy = 0; gy < n; gy++)
+      for (let gx = 0; gx < n; gx++) {
+        const t = this.island.tiles[gy * n + gx]!;
+        if (isWater(t.kind)) continue;
+        const cx = isoX(gx, gy);
+        const cy = isoY(gx, gy, t.level);
+        if (
+          cx < view.minX - hw ||
+          cx > view.maxX + hw ||
+          cy < view.minY - hh ||
+          cy > view.maxY + hh
+        )
+          continue;
+        const i = gy * n + gx;
+        const extra = sim.moisture[i]! - sim.base[i]!;
+        const add = (p: Path2D) => {
+          p.moveTo(cx, cy - hh);
+          p.lineTo(cx + hw, cy);
+          p.lineTo(cx, cy + hh);
+          p.lineTo(cx - hw, cy);
+          p.closePath();
+        };
+        if (extra > 0.03) {
+          add(darkBuckets[Math.min(4, Math.floor(extra * 8))]!);
+          anyDark = true;
+        }
+        if (this.moistureShown > 0.01) {
+          add(blueBuckets[Math.min(4, Math.floor(sim.moisture[i]! * 5))]!);
+          anyBlue = true;
+        }
+      }
+    if (anyDark)
+      darkBuckets.forEach((p, k) => {
+        ctx.fillStyle = `rgba(60,45,30,${(0.05 + k * 0.045).toFixed(3)})`;
+        ctx.fill(p);
+      });
+    if (anyBlue)
+      blueBuckets.forEach((p, k) => {
+        ctx.fillStyle = `rgba(70,140,210,${((0.06 + k * 0.09) * this.moistureShown).toFixed(3)})`;
+        ctx.fill(p);
+      });
+  }
+
+  private drawHighlight(ctx: CanvasRenderingContext2D, dt: number) {
     const hl = this.hl;
     if (hl.linger > 0) {
       hl.linger -= dt;
@@ -327,58 +421,48 @@ export class Renderer {
     hl.x += (hl.tx - hl.x) * k;
     hl.y += (hl.ty - hl.y) * k;
     hl.alpha += (hl.targetAlpha - hl.alpha) * damp(10, dt);
+    hl.bad += (hl.badTarget - hl.bad) * damp(10, dt);
+    hl.shake = Math.max(0, hl.shake - dt * 2.2);
+    if (hl.alpha < 0.01) return;
 
     const hw = TILE_W / 2;
     const hh = TILE_H / 2;
-    if (hl.alpha > 0.01) {
-      const pulse = 1 + Math.sin(this.time * 3) * 0.03 * this.motion;
-      ctx.save();
-      ctx.translate(hl.x, hl.y);
-      ctx.scale(pulse, pulse);
-      ctx.fillStyle = `rgba(255,255,240,${(0.16 * hl.alpha).toFixed(3)})`;
-      ctx.strokeStyle = `rgba(255,255,245,${(0.85 * hl.alpha).toFixed(3)})`;
-      ctx.lineWidth = 1.6;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(0, -hh);
-      ctx.lineTo(hw, 0);
-      ctx.lineTo(0, hh);
-      ctx.lineTo(-hw, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
+    const pulse = 1 + Math.sin(this.time * 3) * 0.03 * this.motion;
+    const shake = Math.sin(hl.shake * 28) * hl.shake * 4 * this.motion;
+    const r = Math.round(255);
+    const g = Math.round(255 - 70 * hl.bad);
+    const bl = Math.round(240 - 80 * hl.bad);
+    ctx.save();
+    ctx.translate(hl.x + shake, hl.y);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = `rgba(${r},${g},${bl},${(0.16 * hl.alpha).toFixed(3)})`;
+    ctx.strokeStyle = `rgba(${r},${g},${bl},${(0.85 * hl.alpha).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -hh);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(0, hh);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
 
-    // Ripples expand like a drop on still water.
+  private drawRipples(ctx: CanvasRenderingContext2D, dt: number) {
+    const hw = TILE_W / 2;
+    const hh = TILE_H / 2;
     this.ripples = this.ripples.filter((r) => (r.age += dt) < 0.9);
     for (const r of this.ripples) {
+      if (r.age < 0) continue;
       const t = r.age / 0.9;
       const e = easeOutCubic(t);
-      ctx.strokeStyle = `rgba(255,255,255,${((1 - t) * 0.7).toFixed(3)})`;
+      ctx.strokeStyle = `hsla(${r.hue}, 60%, 96%, ${((1 - t) * 0.75).toFixed(3)})`;
       ctx.lineWidth = 1.8 * (1 - t) + 0.4;
       ctx.beginPath();
       ctx.ellipse(r.x, r.y, 6 + e * hw * 1.1, 3 + e * hh * 1.1, 0, 0, Math.PI * 2);
       ctx.stroke();
-    }
-
-    // Light motes floating up.
-    for (const p of this.particles) {
-      if (!p.alive) continue;
-      p.age += dt;
-      if (p.age >= p.life) {
-        p.alive = false;
-        continue;
-      }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vx *= Math.exp(-2.5 * dt);
-      p.vy = p.vy * Math.exp(-1.8 * dt) - 4 * dt;
-      const t = p.age / p.life;
-      ctx.fillStyle = `rgba(255,250,215,${(Math.sin(t * Math.PI) * 0.9).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * (1 - t * 0.5), 0, Math.PI * 2);
-      ctx.fill();
     }
   }
 }

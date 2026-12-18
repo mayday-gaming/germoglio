@@ -22,6 +22,7 @@ interface Foam {
   phase: number;
 }
 interface Blade {
+  tile: number;
   x: number;
   y: number;
   h: number;
@@ -29,6 +30,7 @@ interface Blade {
   phase: number;
 }
 interface Flower {
+  tile: number;
   x: number;
   y: number;
   h: number;
@@ -118,6 +120,7 @@ export class LivingWorld {
           const count = 3 + Math.floor(rnd() * 3);
           for (let i = 0; i < count; i++)
             this.blades.push({
+              tile: gy * n + gx,
               x: p.x + (rnd() - 0.5) * 6,
               y: p.y + (rnd() - 0.5) * 2,
               h: 5 + rnd() * 5,
@@ -129,6 +132,7 @@ export class LivingWorld {
           const p = inner();
           const hues = [8, 45, 280, 330, 200];
           this.flowers.push({
+            tile: gy * n + gx,
             ...p,
             h: 6 + rnd() * 4,
             hue: hues[Math.floor(rnd() * hues.length)]!,
@@ -217,6 +221,7 @@ export class LivingWorld {
     time: number,
     view: { minX: number; maxX: number; minY: number; maxY: number },
     motion: number,
+    occupied: (tile: number) => boolean = () => false,
   ) {
     const w = this.wind(time);
     const strength = (0.25 + w.gust * 0.35) * motion;
@@ -225,6 +230,7 @@ export class LivingWorld {
     ctx.strokeStyle = hsl(100, 30, 44, 0.85);
     ctx.beginPath();
     for (const b of this.blades) {
+      if (occupied(b.tile)) continue;
       if (b.x < view.minX || b.x > view.maxX || b.y < view.minY || b.y > view.maxY) continue;
       const sway = Math.sin(time * 1.7 + b.x * 0.021 + b.y * 0.013 + b.phase) * strength + b.lean;
       ctx.moveTo(b.x, b.y);
@@ -233,6 +239,7 @@ export class LivingWorld {
     ctx.stroke();
 
     for (const f of this.flowers) {
+      if (occupied(f.tile)) continue;
       if (f.x < view.minX || f.x > view.maxX || f.y < view.minY || f.y > view.maxY) continue;
       const sway = Math.sin(time * 1.5 + f.x * 0.02 + f.phase) * strength;
       const tx = f.x + sway * f.h;

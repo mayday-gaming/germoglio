@@ -1,0 +1,391 @@
+import type { SeedKind } from '../sim/data/seeds';
+import { hsl } from './palette';
+import { box, circle, ellipse, faceRect, P, patch, pyramid, type Hsl } from './shapes';
+
+/** Everything a form needs to draw itself, around the tile centre (0, 0). */
+export interface FormCtx {
+  variant: number;
+  time: number;
+  /** Wind sway in [-1, 1], already scaled by motion preferences. */
+  sway: number;
+  motion: number;
+  /** True at night-ish moments for lights; M4 drives this, for now lanterns always glow softly. */
+  glow: number;
+}
+
+type Form = (ctx: CanvasRenderingContext2D, f: FormCtx) => void;
+
+const STONE: Hsl = [34, 12, 74];
+const STONE_DARK: Hsl = [30, 10, 62];
+const PLASTER: Hsl = [38, 40, 86];
+const TIMBER: Hsl = [24, 34, 52];
+const ROOFS: Hsl[] = [
+  [10, 52, 60],
+  [200, 22, 52],
+  [32, 46, 58],
+  [350, 34, 56],
+];
+const LEAF: Hsl = [104, 34, 52];
+const WATER: Hsl = [196, 52, 70];
+const GLASS = (a: number) => hsl(186, 60, 86, a);
+
+/** Seedling: a small bulb tinted by the seed, with two leaves swaying. */
+function sprout(hue: number): Form {
+  return (ctx, f) => {
+    ellipse(ctx, 0, 0.5, 6, 3, hsl(30, 25, 45, 0.35));
+    circle(ctx, 0, -2, 3.4, hsl(hue, 45, 62));
+    circle(ctx, -1, -3, 1.2, hsl(hue, 50, 80));
+    const s = f.sway * 2.2;
+    ctx.strokeStyle = hsl(105, 40, 40);
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -3);
+    ctx.quadraticCurveTo(s * 0.5, -8, s, -11);
+    ctx.stroke();
+    ctx.fillStyle = hsl(100, 48, 58);
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(s + dir * 3.2, -11.5 - dir * 0.6, 3.6, 1.7, dir * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+}
+
+const crenels = (ctx: CanvasRenderingContext2D, e: number, z: number, c: Hsl) => {
+  const m = e * 0.32;
+  for (const [u, v] of [
+    [-e + m, -e + m],
+    [e - m, -e + m],
+    [-e + m, e - m],
+    [e - m, e - m],
+  ] as const)
+    box(ctx, m, m, 4, c, { ou: u, ov: v, z0: z });
+};
+
+const stone: Form[] = [
+  sprout(30),
+  // Pillar
+  (ctx) => {
+    ellipse(ctx, 0, 1, 10, 5, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.11, 0.11, 20, STONE);
+    box(ctx, 0.15, 0.15, 3, STONE_DARK, { z0: 20 });
+  },
+  // Little wall with a pillar
+  (ctx, f) => {
+    const along = f.variant % 2 === 0;
+    const [eu, ev] = along ? [0.42, 0.1] : [0.1, 0.42];
+    ellipse(ctx, 0, 2, 22, 9, 'rgba(40,40,40,0.1)');
+    box(ctx, eu, ev, 11, STONE);
+    for (let k = -1; k <= 1; k++) {
+      const o = k * 0.3;
+      box(ctx, along ? 0.06 : 0.1, along ? 0.1 : 0.06, 3, STONE_DARK, {
+        ou: along ? o : 0,
+        ov: along ? 0 : o,
+        z0: 11,
+      });
+    }
+    box(ctx, 0.13, 0.13, 17, STONE_DARK, { ou: along ? -0.4 : 0, ov: along ? 0 : -0.4 });
+  },
+  // Turret
+  (ctx, f) => {
+    ellipse(ctx, 0, 3, 20, 10, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.26, 0.26, 34, STONE);
+    faceRect(ctx, 'L', 0.26, 0.26, 0.38, 0.62, 0, 9, hsl(24, 30, 32));
+    faceRect(ctx, 'R', 0.26, 0.26, 0.42, 0.58, 20, 27, hsl(210, 30, 28));
+    faceRect(ctx, 'L', 0.26, 0.26, 0.45, 0.55, 22, 28, hsl(210, 30, 28));
+    box(ctx, 0.3, 0.3, 4, STONE_DARK, { z0: 34 });
+    if (f.variant >= 2) pyramid(ctx, 0.3, 0.3, 38, 20, ROOFS[f.variant % ROOFS.length]!);
+    else crenels(ctx, 0.3, 38, STONE_DARK);
+  },
+];
+
+const chimneySmoke = (ctx: CanvasRenderingContext2D, x: number, y: number, f: FormCtx) => {
+  for (let i = 0; i < 4; i++) {
+    const t = (f.time * 0.35 + i / 4) % 1;
+    const r = 2 + t * 5;
+    ctx.fillStyle = `rgba(250,250,250,${(0.45 * (1 - t)).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(x + t * 8 + Math.sin(t * 6 + i) * 2 * f.motion, y - t * 26, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+};
+
+const wood: Form[] = [
+  sprout(24),
+  // Shed
+  (ctx, f) => {
+    ellipse(ctx, 0, 2, 16, 8, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.22, 0.18, 10, TIMBER);
+    faceRect(ctx, 'L', 0.22, 0.18, 0.4, 0.62, 0, 7, hsl(24, 30, 30));
+    pyramid(ctx, 0.22, 0.18, 10, 10, [40, 45, 64 + (f.variant % 2) * 4]);
+  },
+  // House
+  (ctx, f) => {
+    const roof = ROOFS[f.variant % ROOFS.length]!;
+    ellipse(ctx, 0, 3, 22, 11, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.3, 0.26, 16, PLASTER);
+    faceRect(ctx, 'L', 0.3, 0.26, 0.18, 0.36, 0, 11, hsl(24, 34, 38));
+    faceRect(ctx, 'L', 0.3, 0.26, 0.58, 0.78, 6, 12, hsl(205, 35, 40));
+    faceRect(ctx, 'R', 0.3, 0.26, 0.35, 0.6, 6, 12, hsl(205, 35, 34));
+    box(ctx, 0.31, 0.27, 1.5, TIMBER, { z0: 15 });
+    pyramid(ctx, 0.3, 0.26, 16.5, 15, roof);
+  },
+  // Tall house with chimney
+  (ctx, f) => {
+    const roof = ROOFS[f.variant % ROOFS.length]!;
+    ellipse(ctx, 0, 3, 24, 12, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.32, 0.28, 16, PLASTER);
+    faceRect(ctx, 'L', 0.32, 0.28, 0.16, 0.34, 0, 11, hsl(24, 34, 38));
+    faceRect(ctx, 'L', 0.32, 0.28, 0.58, 0.78, 6, 12, hsl(205, 35, 40));
+    faceRect(ctx, 'R', 0.32, 0.28, 0.3, 0.55, 6, 12, hsl(205, 35, 34));
+    box(ctx, 0.34, 0.3, 2, TIMBER, { z0: 16 });
+    box(ctx, 0.29, 0.25, 13, PLASTER, { z0: 18 });
+    faceRect(ctx, 'L', 0.29, 0.25, 0.25, 0.45, 22, 28, hsl(205, 35, 40));
+    faceRect(ctx, 'L', 0.29, 0.25, 0.6, 0.8, 22, 28, hsl(205, 35, 40));
+    faceRect(ctx, 'R', 0.29, 0.25, 0.4, 0.6, 22, 28, hsl(205, 35, 34));
+    box(ctx, 0.06, 0.06, 16, STONE_DARK, { ou: 0.12, ov: -0.12, z0: 26 });
+    pyramid(ctx, 0.29, 0.25, 31, 15, roof);
+    const c = P(0.12, -0.12);
+    chimneySmoke(ctx, c.x, c.y - 44, f);
+  },
+];
+
+const bush = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  f: FormCtx,
+  hue = LEAF[0],
+) => {
+  const s = f.sway * r * 0.15;
+  ellipse(ctx, x, y + 1, r * 1.1, r * 0.5, 'rgba(30,50,20,0.15)');
+  circle(ctx, x + s, y - r * 0.8, r, hsl(hue, 34, 44));
+  circle(ctx, x + s - r * 0.25, y - r * 1.05, r * 0.65, hsl(hue, 38, 56));
+};
+
+const moss: Form[] = [
+  sprout(110),
+  // Lawn
+  (ctx, f) => {
+    patch(ctx, 0.42, hsl(100, 42, 52));
+    patch(ctx, 0.3, hsl(98, 46, 58), 0.9);
+    ctx.strokeStyle = hsl(100, 36, 40);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 9; i++) {
+      const p = P(((i * 37) % 9) / 10 - 0.4, ((i * 53) % 9) / 10 - 0.4);
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + f.sway * 2, p.y - 5);
+    }
+    ctx.stroke();
+  },
+  // Garden
+  (ctx, f) => {
+    patch(ctx, 0.44, hsl(100, 40, 50));
+    patch(ctx, 0.32, hsl(98, 44, 56), 0.9);
+    const spots = [
+      [-0.25, -0.2, 6],
+      [0.25, -0.15, 5],
+      [-0.1, 0.25, 7],
+      [0.28, 0.25, 5],
+    ] as const;
+    for (const [u, v, r] of spots) {
+      const p = P(u, v);
+      bush(ctx, p.x, p.y, r, f);
+    }
+    const hues = [350, 45, 280, 15];
+    for (let i = 0; i < 6; i++) {
+      const p = P(((i * 29 + f.variant * 7) % 10) / 12 - 0.4, ((i * 47) % 10) / 12 - 0.4);
+      circle(ctx, p.x + f.sway, p.y - 4, 1.8, hsl(hues[(i + f.variant) % 4]!, 70, 76));
+    }
+  },
+  // Grove: a tree with bushes
+  (ctx, f) => {
+    patch(ctx, 0.46, hsl(102, 38, 48));
+    patch(ctx, 0.34, hsl(100, 42, 54), 0.9);
+    const b = P(0.28, 0.2);
+    bush(ctx, b.x, b.y, 5, f);
+    ellipse(ctx, 2, 1, 16, 7, 'rgba(30,50,20,0.18)');
+    ctx.fillStyle = hsl(26, 32, 38);
+    ctx.fillRect(-1.8, -16, 3.6, 16);
+    const s = f.sway * 2.5;
+    const hue = f.variant === 3 ? 34 : LEAF[0];
+    circle(ctx, s - 7, -20, 9, hsl(hue, 34, 42));
+    circle(ctx, s + 7, -21, 9, hsl(hue, 34, 40));
+    circle(ctx, s, -28, 11, hsl(hue, 36, 48));
+    circle(ctx, s - 3, -31, 6, hsl(hue, 40, 58));
+    const c = P(-0.3, 0.15);
+    bush(ctx, c.x, c.y, 6, f);
+  },
+];
+
+const glow = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number, a: number) => {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(255,230,160,${a.toFixed(3)})`);
+  g.addColorStop(1, 'rgba(255,230,160,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+};
+
+const glass: Form[] = [
+  sprout(185),
+  // Crystal
+  (ctx, f) => {
+    ellipse(ctx, 0, 1, 9, 4, 'rgba(40,80,90,0.15)');
+    const tilt = (f.variant - 1.5) * 1.2;
+    const top = { x: tilt, y: -28 };
+    ctx.fillStyle = hsl(186, 55, 78, 0.85);
+    ctx.beginPath();
+    ctx.moveTo(top.x, top.y);
+    ctx.lineTo(-7, -11);
+    ctx.lineTo(0, -1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = hsl(190, 50, 66, 0.85);
+    ctx.beginPath();
+    ctx.moveTo(top.x, top.y);
+    ctx.lineTo(7, -11);
+    ctx.lineTo(0, -1);
+    ctx.closePath();
+    ctx.fill();
+    const shine = 0.5 + 0.5 * Math.sin(f.time * 2 + f.variant);
+    ctx.strokeStyle = `rgba(255,255,255,${(0.5 + shine * 0.4).toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(top.x - 1, top.y + 4);
+    ctx.lineTo(-4, -12);
+    ctx.stroke();
+  },
+  // Lantern
+  (ctx, f) => {
+    ellipse(ctx, 0, 1, 8, 4, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.04, 0.04, 20, [24, 20, 34]);
+    box(ctx, 0.11, 0.11, 9, [44, 80, 80], { z0: 20, alpha: 0.9 });
+    pyramid(ctx, 0.11, 0.11, 29, 5, [24, 20, 30], { overhang: 0.03 });
+    const pulse = 0.75 + 0.25 * Math.sin(f.time * 1.6 + f.variant);
+    glow(ctx, 0, -24, 26, 0.35 * pulse * f.glow);
+  },
+  // Greenhouse
+  (ctx, f) => {
+    const eu = 0.34;
+    const ev = 0.28;
+    ellipse(ctx, 0, 3, 24, 11, 'rgba(40,80,90,0.12)');
+    patch(ctx, 0.3, hsl(30, 25, 50), 0.5);
+    for (const [u, v] of [
+      [-0.18, -0.12],
+      [0.12, -0.1],
+      [-0.05, 0.14],
+      [0.2, 0.15],
+    ] as const) {
+      const p = P(u, v);
+      bush(ctx, p.x, p.y, 4.5, f, 115);
+    }
+    box(ctx, eu, ev, 15, [186, 55, 82], { alpha: 0.42 });
+    pyramid(ctx, eu, ev, 15, 13, [186, 55, 84], { alpha: 0.45, overhang: 0 });
+    // White frame.
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1;
+    const L = P(-eu, ev);
+    const F = P(eu, ev);
+    const R = P(eu, -ev);
+    ctx.beginPath();
+    for (const p of [L, F, R]) {
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x, p.y - 15);
+    }
+    ctx.moveTo(L.x, L.y - 15);
+    ctx.lineTo(F.x, F.y - 15);
+    ctx.lineTo(R.x, R.y - 15);
+    const apex = P(0, 0);
+    ctx.moveTo(L.x, L.y - 15);
+    ctx.lineTo(apex.x, apex.y - 28);
+    ctx.lineTo(R.x, R.y - 15);
+    ctx.moveTo(F.x, F.y - 15);
+    ctx.lineTo(apex.x, apex.y - 28);
+    ctx.stroke();
+    ctx.fillStyle = GLASS(0.35 + 0.25 * Math.sin(f.time * 1.3 + f.variant));
+    ctx.beginPath();
+    ctx.moveTo(L.x + 4, L.y - 13);
+    ctx.lineTo(L.x + 9, L.y - 3);
+    ctx.lineTo(L.x + 11, L.y - 4);
+    ctx.lineTo(L.x + 6, L.y - 14);
+    ctx.fill();
+  },
+];
+
+const ripple = (ctx: CanvasRenderingContext2D, rx: number, ry: number, f: FormCtx, n = 2) => {
+  for (let i = 0; i < n; i++) {
+    const t = (f.time * 0.4 * f.motion + i / n + f.variant * 0.17) % 1;
+    ctx.strokeStyle = `rgba(255,255,255,${(0.6 * (1 - t)).toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * t, ry * t, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+};
+
+const water: Form[] = [
+  sprout(200),
+  // Puddle
+  (ctx, f) => {
+    ellipse(ctx, 0, 0, 13, 6.5, hsl(30, 25, 50, 0.35));
+    ellipse(ctx, 0, 0, 11, 5.5, hsl(...WATER));
+    ripple(ctx, 10, 5, f);
+  },
+  // Fountain
+  (ctx, f) => {
+    ellipse(ctx, 0, 2, 20, 10, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.3, 0.3, 6, STONE, { top: [WATER[0], WATER[1], WATER[2] - 4] });
+    ctx.save();
+    ctx.translate(0, -6);
+    ripple(ctx, 15, 7.5, f, 2);
+    ctx.restore();
+    box(ctx, 0.05, 0.05, 12, STONE_DARK, { z0: 6 });
+    // Droplets arcing from the spout.
+    for (let i = 0; i < 10; i++) {
+      const t = (f.time * 0.9 * Math.max(0.3, f.motion) + i / 10) % 1;
+      const ang = (i / 10) * Math.PI * 2;
+      const r = t * 12;
+      const x = Math.cos(ang) * r;
+      const y = -18 + Math.sin(ang) * r * 0.5 - (t * 14 - t * t * 20);
+      circle(ctx, x, y, 1.3, `rgba(255,255,255,${(0.85 - t * 0.5).toFixed(3)})`);
+    }
+  },
+  // Pond with lily pads
+  (ctx, f) => {
+    ellipse(ctx, 0, 0, 27, 13.5, hsl(42, 45, 76));
+    ellipse(ctx, 0, 0.5, 24, 12, hsl(WATER[0], WATER[1], WATER[2] - 6));
+    ripple(ctx, 20, 10, f, 3);
+    for (const [x, y, r] of [
+      [-9, -2, 3.4],
+      [7, 3, 2.8],
+      [11, -4, 2.2],
+    ] as const) {
+      const bob = Math.sin(f.time * 1.2 + x) * 0.6 * f.motion;
+      ellipse(ctx, x, y + bob, r, r * 0.55, hsl(110, 40, 46));
+    }
+    circle(ctx, -8, -3.5, 1.6, hsl(340, 60, 82));
+    ctx.strokeStyle = hsl(90, 30, 38);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const x = 18 + i * 1.6;
+      ctx.moveTo(x, -2 + i);
+      ctx.lineTo(x + f.sway * 2, -12 + i);
+    }
+    ctx.stroke();
+  },
+];
+
+export const FORMS: Record<SeedKind, Form[]> = { stone, wood, moss, glass, water };
+
+/** Rough height of each form, used for occlusion and particle origins. */
+export const FORM_HEIGHT: Record<SeedKind, number[]> = {
+  stone: [12, 24, 18, 60],
+  wood: [12, 22, 32, 48],
+  moss: [12, 6, 12, 40],
+  glass: [12, 28, 32, 30],
+  water: [12, 4, 22, 8],
+};
