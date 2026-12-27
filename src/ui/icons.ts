@@ -15,6 +15,8 @@ export const SEED_ICON: Record<SeedKind, string> = {
   hive: `<svg viewBox="0 0 32 32"><rect x="8" y="25" width="16" height="3" rx="1" fill="hsl(24,34%,46%)"/><ellipse cx="16" cy="22" rx="9" ry="3.6" fill="hsl(40,62%,60%)"/><ellipse cx="16" cy="18" rx="8" ry="3.4" fill="hsl(40,64%,66%)"/><ellipse cx="16" cy="14" rx="6.4" ry="3" fill="hsl(40,62%,60%)"/><ellipse cx="16" cy="10.5" rx="4.2" ry="2.4" fill="hsl(40,64%,68%)"/><circle cx="18" cy="21" r="1.6" fill="hsl(26,40%,26%)"/><ellipse cx="25" cy="8" rx="2" ry="1.4" fill="hsl(46,90%,56%)"/><path d="M24 7.5h2" stroke="hsl(30,30%,20%)" stroke-width="0.8"/><ellipse cx="25" cy="6.6" rx="1.3" ry="0.8" fill="#fff" opacity="0.8"/></svg>`,
 };
 
+export const SHOVEL = `<svg viewBox="0 0 32 32"><path d="M21.5 5.5l5 5" stroke="hsl(24,34%,40%)" stroke-width="3" stroke-linecap="round"/><path d="M20 7l-8.5 8.5" stroke="hsl(28,40%,52%)" stroke-width="2.6" stroke-linecap="round"/><path d="M12.6 13.2l6.2 6.2-4.6 4.6c-2.4 2.4-6.6 2.8-8.4 1s-1.4-6 1-8.4z" fill="hsl(200,12%,66%)"/><path d="M9 18.6l4.4 4.4" stroke="hsl(200,20%,84%)" stroke-width="1.4" stroke-linecap="round"/><circle cx="25" cy="25" r="2.6" fill="hsl(30,36%,46%)"/><circle cx="28" cy="22.5" r="1.6" fill="hsl(30,36%,52%)"/></svg>`;
+
 export const WATERING_CAN = `<svg viewBox="0 0 32 32"><path d="M7 13h14v9a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3z" fill="hsl(200,30%,62%)"/><path d="M21 15l7-5" stroke="hsl(200,30%,52%)" stroke-width="2.4" stroke-linecap="round"/><path d="M10 13a4 4 0 0 1 8 0" stroke="hsl(200,30%,46%)" stroke-width="2" fill="none"/><circle cx="29" cy="8.5" r="1" fill="hsl(198,70%,70%)"/><circle cx="27" cy="6" r="0.8" fill="hsl(198,70%,70%)"/></svg>`;
 
 export const SKY_ICON = {

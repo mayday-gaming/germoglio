@@ -7,10 +7,10 @@ import type { DiaryEntry, Wish } from '../sim/events/director';
 import { EVENT_KINDS } from '../sim/events/data';
 import { eventTitle, seedName, wishLine } from '../i18n/content';
 import { dataUrlToBlob, offerFile } from './files';
-import { CLOCK, FLAG, STAR } from './icons';
+import { CLOCK, FLAG, SHOVEL, STAR } from './icons';
 import { BOOK, CAMERA, CLOSE, SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN, WISH } from './icons';
 
-export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | null;
+export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | { type: 'dig' } | null;
 
 export interface Inspect {
   title: string;
@@ -26,6 +26,8 @@ export interface Hud {
   dismissHint: () => void;
   setPouch: (pouch: Record<SeedKind, number>) => void;
   tool: () => Tool;
+  /** Pick a tool from the keyboard: a seed by its place in the pouch, water, shovel or none. */
+  selectTool: (key: 'none' | 'water' | 'dig' | number) => void;
   toast: (msg: string) => void;
   flyReward: (
     from: { x: number; y: number },
@@ -198,6 +200,8 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       ).join('')}
       <span class="sep"></span>
       <button class="tool" data-water aria-label="${t.water}" title="${t.water}">${WATERING_CAN}</button>
+      <button class="tool" data-dig aria-label="${t.shovel}" title="${t.shovel}">${SHOVEL}</button>
+      <span class="tool-ind" aria-hidden="true"></span>
     </nav>
   `;
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
@@ -369,6 +373,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   };
   const openDiary = (open: boolean) => {
     diary.classList.toggle('open', open);
+    if (open) intro(diary);
     diary.setAttribute('aria-hidden', String(!open));
     if (open) {
       diaryKey = '';
@@ -383,6 +388,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((x) => {
         const on = x === tab;
         x.classList.toggle('on', on);
+        intro(diary);
         x.setAttribute('aria-selected', String(on));
       });
       pagesEl.hidden = !pages;
@@ -433,6 +439,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   };
   const openQuests = (open: boolean) => {
     qsheet.classList.toggle('open', open);
+    if (open) intro(qsheet);
     qsheet.setAttribute('aria-hidden', String(!open));
     if (open) {
       villageKey = '';
@@ -450,6 +457,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       const quests = tab.dataset.qtab === 'quests';
       root.querySelectorAll<HTMLButtonElement>('.qtab').forEach((x) => {
         x.classList.toggle('on', x === tab);
+        intro(qsheet);
         x.setAttribute('aria-selected', String(x === tab));
       });
       qList.hidden = !quests;
@@ -497,6 +505,19 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   const captionEl = $('.caption');
   let captionTimer = 0;
 
+  // Cards rise in when a panel opens or changes tab, not on every refresh.
+  const introTimers = new WeakMap<HTMLElement, number>();
+  function intro(el: HTMLElement) {
+    el.classList.remove('intro');
+    void el.offsetWidth;
+    el.classList.add('intro');
+    clearTimeout(introTimers.get(el));
+    introTimers.set(
+      el,
+      window.setTimeout(() => el.classList.remove('intro'), 800),
+    );
+  }
+
   // ---- Sky pill ----
   const skyEl = $('.sky');
   const skyText = $('.sky-text');
@@ -509,30 +530,76 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   let inspectTimer = 0;
   const counts: Partial<Record<SeedKind, number>> = {};
 
-  const refreshTools = () => {
+  const ind = $('.tool-ind');
+  const toolOf = (b: HTMLButtonElement): Tool => {
+    const kind = b.dataset.seed as SeedKind | undefined;
+    return kind
+      ? { type: 'seed', kind }
+      : b.hasAttribute('data-dig')
+        ? { type: 'dig' }
+        : { type: 'water' };
+  };
+  const isOn = (b: HTMLButtonElement) => {
+    const bt = toolOf(b);
+    if (!tool || !bt) return false;
+    if (bt.type === 'seed') return tool.type === 'seed' && tool.kind === bt.kind;
+    return tool.type === bt.type;
+  };
+  // A soft pill slides under the chosen seed; water and shovel keep their own, as they stay pinned.
+  const moveIndicator = (smooth = true) => {
+    const b = buttons.find((x) => isOn(x) && x.dataset.seed);
+    ind.classList.toggle('hidden', !b);
+    if (!b) return;
+    if (!smooth) ind.classList.add('instant');
+    ind.style.transform = `translate3d(${b.offsetLeft}px, ${b.offsetTop - 6}px, 0)`;
+    ind.style.width = `${b.offsetWidth}px`;
+    ind.style.height = `${b.offsetHeight}px`;
+    if (!smooth) requestAnimationFrame(() => ind.classList.remove('instant'));
+  };
+  const refreshTools = (smooth = true) => {
     for (const b of buttons) {
-      const on =
-        (tool?.type === 'seed' && b.dataset.seed === tool.kind) ||
-        (tool?.type === 'water' && b.hasAttribute('data-water'));
+      const on = isOn(b);
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     }
+    moveIndicator(smooth);
   };
-  refreshTools();
+  requestAnimationFrame(() => refreshTools(false));
+  // Seeds that scroll under the pinned watering can and shovel fade, badge and all.
+  let underObs: IntersectionObserver | null = null;
+  const watchUnder = () => {
+    underObs?.disconnect();
+    if (typeof IntersectionObserver === 'undefined') return;
+    const water = buttons.find((x) => x.hasAttribute('data-water'))!;
+    const bar = water.parentElement!;
+    const cover = bar.getBoundingClientRect().right - water.getBoundingClientRect().left + 2;
+    underObs = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries)
+          (e.target as HTMLElement).classList.toggle('under', e.intersectionRatio < 0.9);
+      },
+      { root: bar, rootMargin: `20px -${Math.round(cover)}px 20px 0px`, threshold: [0, 0.9, 1] },
+    );
+    for (const b of buttons) if (b.dataset.seed) underObs.observe(b);
+  };
+  requestAnimationFrame(watchUnder);
+  window.addEventListener('resize', () => requestAnimationFrame(watchUnder));
+  window.addEventListener('resize', () => moveIndicator(false));
 
-  for (const b of buttons) {
-    b.addEventListener('click', () => {
-      const kind = b.dataset.seed as SeedKind | undefined;
-      const next: Tool = kind ? { type: 'seed', kind } : { type: 'water' };
-      const same =
-        (tool?.type === 'seed' && next.type === 'seed' && tool.kind === next.kind) ||
-        (tool?.type === 'water' && next.type === 'water');
-      tool = same ? null : next;
-      refreshTools();
-      opts.onToolChange(tool);
-      navigator.vibrate?.(5);
-    });
-  }
+  const choose = (next: Tool, b?: HTMLButtonElement) => {
+    const same = !!next && !!tool && JSON.stringify(next) === JSON.stringify(tool);
+    tool = same ? null : next;
+    refreshTools();
+    opts.onToolChange(tool);
+    navigator.vibrate?.(5);
+    if (b && tool) {
+      b.classList.remove('pick');
+      void b.offsetWidth;
+      b.classList.add('pick');
+      b.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+  };
+  for (const b of buttons) b.addEventListener('click', () => choose(toolOf(b), b));
 
   newBtn.addEventListener('click', () => {
     if (opts.hasProgress() && !chip.classList.contains('confirming')) {
@@ -597,6 +664,21 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       }
     },
     tool: () => tool,
+    selectTool(key) {
+      if (key === 'none') {
+        if (tool) choose(tool);
+        return;
+      }
+      const b =
+        key === 'water'
+          ? buttons.find((x) => x.hasAttribute('data-water'))
+          : key === 'dig'
+            ? buttons.find((x) => x.hasAttribute('data-dig'))
+            : buttons.filter((x) => x.dataset.seed && !x.classList.contains('locked'))[key];
+      if (!b) return;
+      const next = toolOf(b);
+      if (JSON.stringify(next) !== JSON.stringify(tool)) choose(next, b);
+    },
     toast(msg) {
       toastEl.textContent = msg;
       toastEl.classList.add('show');
@@ -728,6 +810,8 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
           this.toast(t.discovered(seedName(k)));
         }
       }
+      moveIndicator();
+      setTimeout(() => moveIndicator(), 480);
     },
   };
 }

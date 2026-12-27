@@ -1320,30 +1320,132 @@ button:focus-visible,
   z-index: 5;
 }
 
-/* ---------- M9: more seeds, the watering can stays in reach ---------- */
+/* ---------- M9–M10: watering can and shovel stay in reach ---------- */
+.toolbar {
+  --step: 54px;
+}
 .toolbar .sep {
   position: sticky;
-  right: 54px;
+  right: calc(var(--step) * 2);
   flex: none;
 }
-.tool[data-water] {
+.tool[data-water],
+.tool[data-dig] {
   position: sticky;
-  right: 0;
-  z-index: 2;
+  z-index: 6;
   background: hsla(200, 30%, 96%, 0.92);
+}
+.tool[data-water] {
+  right: var(--step);
   box-shadow: -8px 0 12px -6px hsla(200, 30%, 30%, 0.18);
 }
-.tool[data-water].on {
+.tool[data-dig] {
+  right: 0;
+}
+.tool[data-water].on,
+.tool[data-dig].on {
   background: #fff;
 }
 @media (max-width: 420px) {
-  .toolbar .sep {
-    right: 47px;
+  .toolbar {
+    --step: 47px;
   }
-}
-.tool[data-water] {
-  z-index: 6;
 }
 .toolbar .tool:not([data-water]) .count {
   z-index: 1;
+}
+
+/* ---------- M10: a pill that slides to the chosen seed ---------- */
+.tool {
+  z-index: 1;
+}
+.tool[data-seed].on {
+  background: transparent;
+  box-shadow: none;
+}
+.tool-ind {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 16px;
+  background: hsla(40, 60%, 100%, 0.95);
+  box-shadow: 0 8px 18px hsla(200, 40%, 20%, 0.18);
+  pointer-events: none;
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.5, 0.64, 1),
+    width 0.3s ease,
+    opacity 0.25s ease;
+}
+.tool-ind.hidden {
+  opacity: 0;
+}
+.tool-ind.instant {
+  transition: none;
+}
+.tool.pick svg {
+  animation: tool-pick 0.55s cubic-bezier(0.34, 1.6, 0.64, 1);
+}
+@keyframes tool-pick {
+  0% {
+    transform: scale(0.8) rotate(-8deg);
+  }
+  45% {
+    transform: scale(1.18) rotate(6deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tool-ind {
+    transition: opacity 0.2s ease;
+  }
+  .tool.pick svg {
+    animation: none;
+  }
+}
+
+/* Sheets: cards rise in one after the other when a panel opens. */
+.diary.intro .quest,
+.diary.intro .entry,
+.diary.intro .card {
+  animation: card-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.diary.intro :is(.quest, .entry, .card):nth-child(2) {
+  animation-delay: 0.04s;
+}
+.diary.intro :is(.quest, .entry, .card):nth-child(3) {
+  animation-delay: 0.08s;
+}
+.diary.intro :is(.quest, .entry, .card):nth-child(4) {
+  animation-delay: 0.12s;
+}
+.diary.intro :is(.quest, .entry, .card):nth-child(5) {
+  animation-delay: 0.16s;
+}
+.diary.intro :is(.quest, .entry, .card):nth-child(n + 6) {
+  animation-delay: 0.2s;
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+.quest .bar b,
+.q-bar b {
+  transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .diary.intro :is(.quest, .entry, .card) {
+    animation: none;
+  }
+}
+.tool.under {
+  opacity: 0.18;
+  transition: opacity 0.2s ease;
+}
+.tool.under .count {
+  visibility: hidden;
 }
