@@ -98,6 +98,12 @@ const it = {
   questExpired: 'Un incarico è sfumato: ne arriverà un altro',
   questNew: 'Nuovo incarico',
   levelUp: (title: string) => `Il villaggio cresce: ${title}!`,
+  unlock: {
+    tree: 'Nuovo seme: Albero. Cresce piano e tiene umido il terreno intorno. Piantaci sopra del legno per una casa sull’albero.',
+    flowers:
+      'Nuovo seme: Fiori. Le piante accanto fanno polline più spesso. Vicino a una fontana o a un laghetto diventano un parco.',
+    hive: 'Nuovo seme: Alveare. Il polline raccolto entro due caselle vale doppio.',
+  } as Record<string, string>,
   achievement: (name: string) => `Traguardo: ${name}`,
   reroll: 'Cambia',
   rerollUsed: 'Domani potrai cambiarne un altro',
@@ -208,6 +214,12 @@ const en: Strings = {
   questExpired: 'A quest faded away: another will come',
   questNew: 'New quest',
   levelUp: (title: string) => `The village grows: ${title}!`,
+  unlock: {
+    tree: 'New seed: Tree. It grows slowly and keeps the ground around it moist. Plant wood on top for a treehouse.',
+    flowers:
+      'New seed: Flowers. Plants next to them make pollen more often. Next to a fountain or a pond they become a park.',
+    hive: 'New seed: Beehive. Pollen gathered within two tiles is worth double.',
+  } as Record<string, string>,
   achievement: (name: string) => `Achievement: ${name}`,
   reroll: 'Swap',
   rerollUsed: 'You can swap another one tomorrow',

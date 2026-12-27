@@ -25,6 +25,12 @@ const EN_SEEDS: Record<SeedKind, { name: string; stages: [string, string, string
     name: 'Lighthouse',
     stages: ['Lighthouse sprout', 'Plinth', 'Striped tower', 'Lighthouse'],
   },
+  tree: { name: 'Tree', stages: ['Tree sprout', 'Sapling', 'Tree', 'Great tree'] },
+  flowers: {
+    name: 'Flowers',
+    stages: ['Flower sprout', 'Buds', 'Flower bed', 'Flower bed in bloom'],
+  },
+  hive: { name: 'Beehive', stages: ['Beehive sprout', 'Little box', 'Beehive', 'Buzzing beehive'] },
 };
 
 const EN_FORMS: Record<FormId, string | [string, string, string, string]> = {
@@ -40,6 +46,8 @@ const EN_FORMS: Record<FormId, string | [string, string, string, string]> = {
     'Tall house with foundations',
   ],
   beacon: ['Sprout on the tower', 'Tower with a crystal', 'Tower with a lantern', 'Beacon tower'],
+  treehouse: ['Sprout in the tree', 'Platform in the tree', 'Hut in the tree', 'Treehouse'],
+  park: 'Park',
 };
 
 const EN_BIOMES: Record<Biome, string> = {

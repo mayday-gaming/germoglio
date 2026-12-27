@@ -141,6 +141,44 @@ export const QUESTS: QuestTemplate[] = [
       return rare.length ? { type: 'grow', seed: c.pick(rare), stage: 3, count: 1 } : null;
     },
   },
+  {
+    id: 'trees',
+    minLevel: 2,
+    goal: (t, c) =>
+      c.discovered.has('tree')
+        ? { type: 'grow', seed: 'tree', stage: 3, count: by(t, [1, 3, 5]) }
+        : null,
+  },
+  {
+    id: 'flowerbeds',
+    minLevel: 3,
+    goal: (t, c) =>
+      c.discovered.has('flowers')
+        ? { type: 'grow', seed: 'flowers', stage: 3, count: by(t, [2, 4, 8]) }
+        : null,
+  },
+  {
+    id: 'hives',
+    minLevel: 5,
+    goal: (t, c) =>
+      c.discovered.has('hive')
+        ? { type: 'grow', seed: 'hive', stage: 2, count: by(t, [1, 2, 3]) }
+        : null,
+  },
+  {
+    id: 'treehouse',
+    minLevel: 3,
+    goal: (t, c) =>
+      c.discovered.has('tree')
+        ? { type: 'form', form: 'treehouse', count: by(t, [1, 1, 2]) }
+        : null,
+  },
+  {
+    id: 'park',
+    minLevel: 4,
+    goal: (t, c) =>
+      c.discovered.has('flowers') ? { type: 'form', form: 'park', count: by(t, [1, 2, 3]) } : null,
+  },
 ];
 
 /** Chance that a quest comes with a deadline (and an extra star). */
@@ -344,6 +382,48 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     stars: 0,
     it: ['Paese', 'Raggiungi il livello 5'],
     en: ['Small town', 'Reach level 5'],
+  },
+  {
+    id: 'firstTree',
+    stars: 1,
+    it: ['Ombra fresca', 'Fai crescere un grande albero'],
+    en: ['Cool shade', 'Grow a great tree'],
+  },
+  {
+    id: 'forest',
+    stars: 3,
+    it: ['Il bosco', 'Fai crescere 10 grandi alberi'],
+    en: ['The woods', 'Grow 10 great trees'],
+  },
+  {
+    id: 'treehouse',
+    stars: 2,
+    it: ['Lassù', 'Costruisci una casa sull’albero'],
+    en: ['Up there', 'Build a treehouse'],
+  },
+  {
+    id: 'park',
+    stars: 2,
+    it: ['Una panchina al sole', 'Crea un parco'],
+    en: ['A bench in the sun', 'Make a park'],
+  },
+  {
+    id: 'meadow',
+    stars: 2,
+    it: ['Prato in fiore', 'Fai fiorire 12 aiuole'],
+    en: ['Meadow in bloom', 'Bring 12 flower beds into bloom'],
+  },
+  {
+    id: 'hive',
+    stars: 2,
+    it: ['Ronzio', 'Fai crescere un alveare'],
+    en: ['Buzz', 'Grow a beehive'],
+  },
+  {
+    id: 'honey',
+    stars: 3,
+    it: ['Dolce raccolto', 'Raccogli 30 pollini vicino agli alveari'],
+    en: ['Sweet harvest', 'Gather 30 pollen near the beehives'],
   },
   {
     id: 'level10',

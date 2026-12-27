@@ -156,3 +156,52 @@ describe('quests and levels', () => {
     expect(sim.village.reroll(sim.village.quests[0]!.id)).toBe(false);
   });
 });
+
+describe('new seeds and combinations', () => {
+  it('unlocks the tree at level 2 and keeps old saves in step', () => {
+    const sim = new Sim(createWorld('K7Q2-9XMB'));
+    expect(sim.discovered.has('tree')).toBe(false);
+    sim.village.stars = starsForLevel(1);
+    run(sim, 1.1);
+    expect(sim.village.level).toBe(2);
+    expect(sim.discovered.has('tree')).toBe(true);
+    expect(sim.pouch.tree).toBeGreaterThanOrEqual(3);
+    // A save from before the new seeds, already at level 5.
+    const old = new Sim(createWorld('K7Q2-9XMB'));
+    old.village.level = 5;
+    run(old, 1.1);
+    for (const k of ['tree', 'flowers', 'hive'] as const) expect(old.discovered.has(k)).toBe(true);
+  });
+
+  it('turns wood on a great tree into a treehouse', () => {
+    const sim = new Sim(createWorld('K7Q2-9XMB'));
+    rich(sim);
+    const [x, y] = homeTiles(sim, ['grass', 'meadow'], false)[0]!;
+    expect(sim.plant(x, y, 'tree')).toBe('ok');
+    ripen(sim);
+    expect(sim.plant(x, y, 'wood')).toBe('ok');
+    const p = sim.plantAt(x, y)!;
+    expect(p.form).toBe('treehouse');
+    expect(p.base).toBe('tree');
+  });
+
+  it('makes a park from flowers by a pond, and hives double the pollen', () => {
+    const sim = new Sim(createWorld('K7Q2-9XMB'));
+    rich(sim);
+    const tiles = homeTiles(sim, ['grass', 'meadow'], false);
+    const set = new Set(tiles.map(([a, b]) => `${a},${b}`));
+    const [x, y] = tiles.find(([a, b]) => set.has(`${a + 1},${b}`) && set.has(`${a},${b + 1}`))!;
+    expect(sim.plant(x, y, 'flowers')).toBe('ok');
+    expect(sim.plant(x + 1, y, 'water')).toBe('ok');
+    ripen(sim);
+    expect(sim.plantAt(x, y)!.form).toBe('park');
+    expect(sim.plant(x, y + 1, 'hive')).toBe('ok');
+    ripen(sim);
+    expect(sim.nearHive(x, y)).toBe(true);
+    sim.pollen.set(sim.idx(x, y), { kind: 'moss', born: sim.tick });
+    const before = sim.pouch.moss;
+    sim.collect(x, y);
+    expect(sim.pouch.moss).toBe(before + 2);
+    expect(sim.stats.honey).toBe(1);
+  });
+});

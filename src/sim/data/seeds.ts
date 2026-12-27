@@ -1,7 +1,17 @@
 import type { TerrainKind } from '../../world/island';
 
 export type SeedKind =
-  'stone' | 'wood' | 'moss' | 'glass' | 'water' | 'bell' | 'mill' | 'lighthouse';
+  | 'stone'
+  | 'wood'
+  | 'moss'
+  | 'glass'
+  | 'water'
+  | 'bell'
+  | 'mill'
+  | 'lighthouse'
+  | 'tree'
+  | 'flowers'
+  | 'hive';
 
 export interface SeedDef {
   kind: SeedKind;
@@ -119,7 +129,45 @@ export const SEEDS: Record<SeedKind, SeedDef> = {
     reward: 0,
     rare: true,
   },
+  tree: {
+    kind: 'tree',
+    name: 'Albero',
+    stages: ['Germoglio d’albero', 'Alberello', 'Albero', 'Grande albero'],
+    stageTime: 30,
+    thirst: 0.45,
+    soil: ['sand', 'grass', 'meadow'],
+    hue: 120,
+    reward: 1,
+    wetness: [0, 0.04, 0.08, 0.12],
+  },
+  flowers: {
+    kind: 'flowers',
+    name: 'Fiori',
+    stages: ['Germoglio di fiori', 'Boccioli', 'Aiuola', 'Aiuola in fiore'],
+    stageTime: 12,
+    thirst: 0.5,
+    soil: ['grass', 'meadow'],
+    hue: 330,
+    reward: 1,
+  },
+  hive: {
+    kind: 'hive',
+    name: 'Alveare',
+    stages: ['Germoglio d’alveare', 'Cassetta', 'Alveare', 'Alveare ronzante'],
+    stageTime: 20,
+    thirst: 0.2,
+    soil: ['sand', 'grass', 'meadow'],
+    hue: 42,
+    reward: 0,
+  },
 };
+
+/** Seeds that a village level unlocks, with how many come as a gift. */
+export const LEVEL_UNLOCKS: { level: number; kind: SeedKind; gift: number }[] = [
+  { level: 2, kind: 'tree', gift: 3 },
+  { level: 3, kind: 'flowers', gift: 4 },
+  { level: 5, kind: 'hive', gift: 2 },
+];
 
 export const SEED_ORDER: SeedKind[] = [
   'stone',
@@ -130,6 +178,9 @@ export const SEED_ORDER: SeedKind[] = [
   'bell',
   'mill',
   'lighthouse',
+  'tree',
+  'flowers',
+  'hive',
 ];
 export const BASE_SEEDS: SeedKind[] = ['stone', 'wood', 'moss', 'glass', 'water'];
 export const STARTING_POUCH: Record<SeedKind, number> = {
@@ -141,5 +192,8 @@ export const STARTING_POUCH: Record<SeedKind, number> = {
   bell: 0,
   mill: 0,
   lighthouse: 0,
+  tree: 0,
+  flowers: 0,
+  hive: 0,
 };
 export const MAX_STAGE = 3;

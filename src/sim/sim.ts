@@ -61,6 +61,8 @@ export interface Stats {
   wishes: number;
   matured: number;
   watered: number;
+  /** Pollen gathered near a beehive. */
+  honey: number;
 }
 
 export interface Pollen {
@@ -86,7 +88,7 @@ export type SimEvent =
   | { type: 'sown'; gx: number; gy: number; kind: SeedKind }
   | { type: 'reward'; gx: number; gy: number; kind: SeedKind; amount: number }
   | { type: 'pollen'; gx: number; gy: number; kind: SeedKind }
-  | { type: 'collected'; gx: number; gy: number; kind: SeedKind }
+  | { type: 'collected'; gx: number; gy: number; kind: SeedKind; amount: number }
   | { type: 'pollenLost'; gx: number; gy: number; kind: SeedKind }
   | { type: 'discovered'; kind: SeedKind }
   | { type: 'happening'; ev: Happening }
@@ -171,7 +173,19 @@ const WILT_AFTER = 75; // seconds too dry before wilting
 const WILT_MARGIN = 0.3; // how far below its liking moisture must fall to count as too dry
 const WARM_RADIUS = 2; // tiles a lamp, greenhouse or chimney keeps frost away
 /** Seeds whose young plants fear the frost (stone and glass do not mind). */
-const FROST_TENDER = new Set<SeedKind>(['wood', 'moss', 'water', 'mill', 'bell', 'lighthouse']);
+const FROST_TENDER = new Set<SeedKind>([
+  'wood',
+  'moss',
+  'water',
+  'mill',
+  'bell',
+  'lighthouse',
+  'flowers',
+]);
+/** Flower beds nearby make pollen come this much sooner. */
+const FLOWER_POLLEN = 0.6;
+/** Beehives double the pollen gathered within this many tiles. */
+const HIVE_RADIUS = 2;
 const REVEAL_GAP = 30; // seconds between two new lands, at least
 const MAX_CAUSEWAY = 60; // how far a bridge may follow shallows toward a distant shore
 /** Old saves used a single 44×44 island: it now sits in the home chunk. */
@@ -233,7 +247,7 @@ export class Sim {
   /** Quests, stars, level and achievements. */
   village: Village;
   /** Running totals, for quests and achievements. */
-  stats: Stats = { planted: 0, pollen: 0, wishes: 0, matured: 0, watered: 0 };
+  stats: Stats = { planted: 0, pollen: 0, wishes: 0, matured: 0, watered: 0, honey: 0 };
   /** Persistent scratch buffer for moisture sources (no per-tick allocation). */
   private source: Float32Array;
 
@@ -452,14 +466,26 @@ export class Sim {
     const pol = this.pollen.get(i);
     if (!pol) return null;
     this.pollen.delete(i);
-    this.pouch[pol.kind]++;
-    this.stats.pollen++;
-    this.events.push({ type: 'collected', gx, gy, kind: pol.kind });
+    const amount = this.nearHive(gx, gy) ? 2 : 1;
+    this.pouch[pol.kind] += amount;
+    this.stats.pollen += amount;
+    if (amount > 1) this.stats.honey++;
+    this.events.push({ type: 'collected', gx, gy, kind: pol.kind, amount });
     if (!this.discovered.has(pol.kind)) {
       this.discovered.add(pol.kind);
       this.events.push({ type: 'discovered', kind: pol.kind });
     }
     return pol.kind;
+  }
+
+  /** True when a grown beehive buzzes within reach of a tile. */
+  nearHive(gx: number, gy: number) {
+    for (let dy = -HIVE_RADIUS; dy <= HIVE_RADIUS; dy++)
+      for (let dx = -HIVE_RADIUS; dx <= HIVE_RADIUS; dx++) {
+        const n = this.plantAt(gx + dx, gy + dy);
+        if (n && n.kind === 'hive' && n.stage >= 2) return true;
+      }
+    return false;
   }
 
   /** Growth speed multiplier from moisture: thirsty plants slow down but never stop. */
@@ -581,9 +607,14 @@ export class Sim {
 
   // ---------- Pollen ----------
 
-  private nextPollenTick() {
+  private nextPollenTick(p?: Plant) {
     const [a, b] = POLLEN_EVERY;
-    return this.tick + Math.round((a + (b - a) * this.rand()) * TICKS_PER_SECOND);
+    const near =
+      p &&
+      p.kind !== 'flowers' &&
+      this.neighbours(p).some((n) => n.kind === 'flowers' && n.stage >= 2);
+    const k = near ? FLOWER_POLLEN : 1;
+    return this.tick + Math.round((a + (b - a) * this.rand()) * k * TICKS_PER_SECOND);
   }
 
   private tickPollen(p: Plant, k: number) {
@@ -601,7 +632,7 @@ export class Sim {
     }
     const kind = this.pollenKind(p);
     this.pollen.set(k, { kind, born: this.tick });
-    p.pollenTick = this.nextPollenTick();
+    p.pollenTick = this.nextPollenTick(p);
     this.events.push({ type: 'pollen', gx: p.gx, gy: p.gy, kind });
   }
 
@@ -671,6 +702,11 @@ export class Sim {
           this.neighbours(p).some((n) => n.kind === 'moss' && n.stage >= 2)
         )
           form = 'flowery';
+        else if (
+          p.kind === 'flowers' &&
+          this.neighbours(p).some((n) => n.kind === 'water' && n.stage >= 2)
+        )
+          form = 'park';
       }
       if (form !== p.form) {
         p.form = form;

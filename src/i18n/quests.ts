@@ -18,6 +18,9 @@ const GROWN: Partial<Record<SeedKind, Noun>> = {
   mill: { it: ['mulino a vento', 'mulini a vento'], en: ['windmill', 'windmills'] },
   bell: { it: ['campanile', 'campanili'], en: ['bell tower', 'bell towers'] },
   lighthouse: { it: ['faro', 'fari'], en: ['lighthouse', 'lighthouses'] },
+  tree: { it: ['grande albero', 'grandi alberi'], en: ['great tree', 'great trees'] },
+  flowers: { it: ['aiuola', 'aiuole'], art: 'un’', en: ['flower bed', 'flower beds'] },
+  hive: { it: ['alveare', 'alveari'], en: ['beehive', 'beehives'] },
 };
 
 const FORMS: Record<FormId, Noun> = {
@@ -40,6 +43,12 @@ const FORMS: Record<FormId, Noun> = {
     en: ['house with foundations', 'houses with foundations'],
   },
   beacon: { it: ['torre-faro', 'torri-faro'], art: 'una', en: ['beacon tower', 'beacon towers'] },
+  treehouse: {
+    it: ['casa sull’albero', 'case sull’albero'],
+    art: 'una',
+    en: ['treehouse', 'treehouses'],
+  },
+  park: { it: ['parco', 'parchi'], en: ['park', 'parks'] },
 };
 
 const IN_BIOME: Record<Biome, { it: string; en: string }> = {
@@ -53,15 +62,19 @@ const IN_BIOME: Record<Biome, { it: string; en: string }> = {
 
 const noun = (n: Noun, count: number) => n[lang][count === 1 ? 0 : 1];
 const article = (n: Noun) =>
-  lang === 'it'
-    ? /^[aeiou]/.test(n.it[0])
-      ? 'un '
-      : /a$|e$/.test(n.it[0]) && !/^(campanile|faro)/.test(n.it[0])
-        ? 'una '
-        : 'un '
-    : /^[aeiou]/.test(n.en[0])
-      ? 'an '
-      : 'a ';
+  lang === 'it' && n.art
+    ? n.art.endsWith('’')
+      ? n.art
+      : `${n.art} `
+    : lang === 'it'
+      ? /^[aeiou]/.test(n.it[0])
+        ? 'un '
+        : /a$|e$/.test(n.it[0]) && !/^(campanile|faro)/.test(n.it[0])
+          ? 'una '
+          : 'un '
+      : /^[aeiou]/.test(n.en[0])
+        ? 'an '
+        : 'a ';
 const amount = (n: Noun, count: number) =>
   count === 1 ? article(n) + noun(n, 1) : `${count} ${noun(n, count)}`;
 

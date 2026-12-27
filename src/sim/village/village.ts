@@ -2,7 +2,7 @@ import { hash2 } from '../../core/rng';
 import type { Biome } from '../../world/biomes';
 import { CHUNK, chunkKey, frontier } from '../../world/world';
 import { DAY_SECONDS, TICKS_PER_SECOND } from '../clock';
-import { BASE_SEEDS, MAX_STAGE, SEEDS, type SeedKind } from '../data/seeds';
+import { BASE_SEEDS, LEVEL_UNLOCKS, MAX_STAGE, SEEDS, type SeedKind } from '../data/seeds';
 import type { Plant, Sim } from '../sim';
 import {
   ACHIEVEMENTS,
@@ -224,6 +224,7 @@ export class Village {
     }
 
     this.checkAchievements();
+    this.checkUnlocks();
 
     while (this.stars >= starsForLevel(this.level)) {
       this.stars -= starsForLevel(this.level);
@@ -237,9 +238,23 @@ export class Village {
         const rare = this.pick(['bell', 'mill', 'lighthouse'] as const);
         gift[rare] = (gift[rare] ?? 0) + 1;
       }
+      for (const u of LEVEL_UNLOCKS)
+        if (u.level === this.level) gift[u.kind] = (gift[u.kind] ?? 0) + u.gift;
       this.give(gift);
       s.events.push({ type: 'levelUp', level: this.level, gift });
     }
+  }
+
+  /** Worlds saved before new seeds existed still get them for the levels already reached. */
+  private checkUnlocks() {
+    const s = this.sim;
+    for (const u of LEVEL_UNLOCKS)
+      if (this.level >= u.level && !s.discovered.has(u.kind)) this.give({ [u.kind]: u.gift });
+  }
+
+  /** Seeds unlocked by a level that the village has not reached yet. */
+  static lockedAt(level: number): SeedKind[] {
+    return LEVEL_UNLOCKS.filter((u) => u.level > level).map((u) => u.kind);
   }
 
   private give(gift: Partial<Record<SeedKind, number>>) {
@@ -293,6 +308,13 @@ export class Village {
             p.form !== 'bridge' &&
             !p.frozen,
         ) >= 3,
+      firstTree: () => count((p) => p.kind === 'tree' && p.stage === MAX_STAGE) >= 1,
+      forest: () => count((p) => p.kind === 'tree' && p.stage === MAX_STAGE) >= 10,
+      treehouse: () => plants.some((p) => p.form === 'treehouse' && p.stage >= 2),
+      park: () => plants.some((p) => p.form === 'park'),
+      meadow: () => count((p) => p.kind === 'flowers' && p.stage === MAX_STAGE) >= 12,
+      hive: () => plants.some((p) => p.kind === 'hive' && p.stage >= 2),
+      honey: () => s.stats.honey >= 30,
       level5: () => this.level >= 5,
       level10: () => this.level >= 10,
     };

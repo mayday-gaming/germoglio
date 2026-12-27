@@ -5,7 +5,16 @@ import type { SeedKind } from './seeds';
  * something was planted on top of it. Plain data: the simulation decides
  * when they apply, the renderer decides how they look.
  */
-export type FormId = 'arch' | 'bridge' | 'pier' | 'flowery' | 'greenroof' | 'stonehouse' | 'beacon';
+export type FormId =
+  | 'arch'
+  | 'bridge'
+  | 'pier'
+  | 'flowery'
+  | 'greenroof'
+  | 'stonehouse'
+  | 'beacon'
+  | 'treehouse'
+  | 'park';
 
 /** Names by stage (index 0..3). A single string names the mature form only. */
 export const FORM_NAMES: Record<FormId, string | [string, string, string, string]> = {
@@ -21,6 +30,13 @@ export const FORM_NAMES: Record<FormId, string | [string, string, string, string
     'Casa alta con fondamenta',
   ],
   beacon: ['Germoglio sulla torre', 'Torre col cristallo', 'Torre con lanterna', 'Torre-faro'],
+  treehouse: [
+    'Germoglio sull’albero',
+    'Piattaforma sull’albero',
+    'Capanna sull’albero',
+    'Casa sull’albero',
+  ],
+  park: 'Parco',
 };
 
 /** Planting a seed on top of a mature plant. */
@@ -38,6 +54,7 @@ export const STACKS: StackRule[] = [
   { base: 'stone', top: 'wood', form: 'stonehouse', becomes: 'wood', restart: true },
   { base: 'stone', top: 'glass', form: 'beacon', becomes: 'glass', restart: true },
   { base: 'wood', top: 'moss', form: 'greenroof', becomes: 'wood', restart: false },
+  { base: 'tree', top: 'wood', form: 'treehouse', becomes: 'wood', restart: true },
 ];
 
 /** Pollen rules for rare seeds. Probabilities are per pollen bubble. */
