@@ -811,3 +811,8 @@ if (params.has('debug'))
     value: (gx: number, gy: number) => renderer.glideTo(gx, gy),
     configurable: true,
   });
+if (params.has('debug'))
+  Object.defineProperty(window, '__sprites', {
+    get: () => renderer.plants.sprites,
+    configurable: true,
+  });

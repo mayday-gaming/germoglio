@@ -59,7 +59,7 @@ export class Renderer {
   private fogCanvas = document.createElement('canvas');
   private nextKey: number | null = null;
   private progress = 0;
-  private plants = new PlantLayer();
+  readonly plants = new PlantLayer();
   private particles = new Particles();
   private atmosphere = new Atmosphere();
   private fireflies: { x: number; y: number; phase: number }[] = [];

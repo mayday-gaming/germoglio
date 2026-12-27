@@ -7,7 +7,7 @@ import type { DiaryEntry, Wish } from '../sim/events/director';
 import { EVENT_KINDS } from '../sim/events/data';
 import { eventTitle, seedName, wishLine } from '../i18n/content';
 import { dataUrlToBlob, offerFile } from './files';
-import { CLOCK, FLAG, HERB, SHOVEL, STAR } from './icons';
+import { CLOCK, FLAG, HERB, MENU, SHOVEL, STAR } from './icons';
 import { BOOK, CAMERA, CLOSE, SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN, WISH } from './icons';
 
 export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | { type: 'dig' } | null;
@@ -141,14 +141,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <h1>${t.title}</h1>
       <p>${t.subtitle}</p>
     </header>
-    <div class="seed-chip" title="${t.seed}">
-      <span class="seed-label">${t.seed}</span>
-      <span class="seed-code"></span>
-      <button class="icon-btn new-island" aria-label="${t.newIsland}" title="${t.newIsland}">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <span class="confirm">${t.confirmNew}</span>
-    </div>
+    <div class="status">
     <div class="sky" aria-live="polite">
       <span class="sky-icon sun">${SKY_ICON.sun}</span><span class="sky-icon moon">${SKY_ICON.moon}</span>
       <span class="sky-text"></span>
@@ -159,9 +152,10 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <span class="vital-bar"><b></b></span>
       <span class="vital-text"></span>
     </button>
+    </div>
     <div class="wishes" aria-live="polite"><div class="play-slot"></div><div class="season-slot"></div><div class="boat-slot"></div><div class="wish-list"></div></div>
     <div class="banner" role="status" aria-live="polite"><strong></strong><span></span></div>
-    <p class="caption" aria-live="polite"></p>
+    <div class="notes" aria-live="polite"></div>
     <section class="diary" aria-label="${t.diary}" aria-hidden="true">
       <header><h2>${t.diary}</h2><button class="icon-btn close-diary" aria-label="${t.close}">${CLOSE}</button></header>
       <nav class="tabs" role="tablist">
@@ -211,10 +205,21 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <button class="icon-btn open-quests" aria-label="${t.quests}" title="${t.quests}">${FLAG}<span class="lvl"></span></button>
       <button class="icon-btn open-diary" aria-label="${t.diary}" title="${t.diary}">${BOOK}</button>
       <button class="icon-btn open-herb" aria-label="${t.herb}" title="${t.herb}">${HERB}<span class="lvl"></span></button>
-      <button class="icon-btn open-photo" aria-label="${t.photo}" title="${t.photo}">${CAMERA}</button>
-      <button class="icon-btn mute" aria-label="${t.mute}" title="${t.mute}"></button>
-      <button class="icon-btn open-vol" aria-label="${t.settings}" title="${t.settings}" aria-expanded="false">${SPEAKER.sliders}</button>
+      <button class="icon-btn open-vol" aria-label="${t.settings}" title="${t.settings}" aria-expanded="false">${MENU}</button>
       <div class="vol" role="group" aria-label="${t.settings}">
+        <div class="quick">
+          <button class="row-btn open-photo">${CAMERA}<span>${t.photo}</span></button>
+          <button class="row-btn mute" aria-label="${t.mute}"></button>
+        </div>
+        <div class="seed-chip" title="${t.seed}">
+          <span class="seed-label">${t.seed}</span>
+          <span class="seed-code"></span>
+          <button class="icon-btn new-island" aria-label="${t.newIsland}" title="${t.newIsland}">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <span class="confirm">${t.confirmNew}</span>
+        </div>
+
         <h3>${t.sound2}</h3>
         <label for="vol-music">${t.music}</label>
         <input id="vol-music" type="range" min="0" max="100" step="1" />
@@ -235,8 +240,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
         <button class="row-btn restart">${t.restart}</button>
       </div>
     </div>
-    <p class="hint">${t.hint}</p>
-    <p class="toast" role="status" aria-live="polite"></p>
+
     <div class="inspect" aria-live="polite">
       <strong class="i-title"></strong>
       <span class="i-sub"></span>
@@ -261,8 +265,31 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   const code = $('.seed-code');
   const newBtn = $<HTMLButtonElement>('.new-island');
   const chip = $('.seed-chip');
-  const hint = $('.hint');
-  const toastEl = $('.toast');
+  // ---- Notes: one quiet stack above the pouch for every short message ----
+  const notesEl = $('.notes');
+  const brand = $('.brand');
+  const note = (text: string, kind: 'soft' | 'info' = 'info') => {
+    if (!text) return;
+    for (const n of notesEl.children)
+      if (n.textContent === text && !n.classList.contains('out')) return;
+    const el = document.createElement('p');
+    el.className = `note ${kind}`;
+    el.textContent = text;
+    notesEl.appendChild(el);
+    const live = [...notesEl.querySelectorAll('.note:not(.out)')];
+    // Two at a time: the oldest makes room.
+    if (live.length > 2) dropNote(live[0] as HTMLElement);
+    const ms = Math.min(6500, 2400 + text.length * 45);
+    window.setTimeout(() => dropNote(el), ms);
+  };
+  const dropNote = (el: HTMLElement) => {
+    if (el.classList.contains('out')) return;
+    el.classList.add('out');
+    window.setTimeout(() => el.remove(), 450);
+  };
+  // The title greets you, then steps aside.
+  const brandTimer = window.setTimeout(() => brand.classList.add('gone'), 5000);
+  window.setTimeout(() => note(t.hint), 1200);
   const inspectEl = $('.inspect');
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('.tool')];
   requestAnimationFrame(() => root.classList.add('ready'));
@@ -275,7 +302,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   const sfxIn = $<HTMLInputElement>('#vol-sfx');
   let muted = opts.audio.muted;
   const paintMute = () => {
-    muteBtn.innerHTML = muted ? SPEAKER.off : SPEAKER.on;
+    muteBtn.innerHTML = `${muted ? SPEAKER.off : SPEAKER.on}<span>${muted ? t.unmute : t.mute}</span>`;
     muteBtn.setAttribute('aria-label', muted ? t.unmute : t.mute);
     muteBtn.title = muted ? t.unmute : t.mute;
     muteBtn.classList.toggle('off', muted);
@@ -287,6 +314,13 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     muted = !muted;
     paintMute();
     opts.onAudioChange({ muted });
+  });
+  // A tap anywhere else closes the menu.
+  document.addEventListener('pointerdown', (e) => {
+    if (!volPanel.classList.contains('open')) return;
+    if ((e.target as HTMLElement).closest('.vol, .open-vol')) return;
+    volPanel.classList.remove('open');
+    volBtn.setAttribute('aria-expanded', 'false');
   });
   volBtn.addEventListener('click', () => {
     const open = !volPanel.classList.contains('open');
@@ -368,13 +402,24 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   const vitalBar = $('.vital-bar b');
   const vitalText = $('.vital-text');
   const banner = $('.banner');
-  let bannerTimer = 0;
-  vitalBtn.addEventListener('click', () => {
-    clearTimeout(toastTimer);
-    toastEl.textContent = t.vitalityHint;
-    toastEl.classList.add('show');
-    toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), 4200);
-  });
+  const bannerQueue: [string, string][] = [];
+  const showBanner = () => {
+    const next = bannerQueue[0];
+    if (!next) return;
+    banner.querySelector('strong')!.textContent = next[0];
+    banner.querySelector('span')!.textContent = next[1];
+    banner.classList.add('show');
+    const ms = Math.min(6000, 3200 + (next[0].length + next[1].length) * 25);
+    window.setTimeout(() => {
+      banner.classList.remove('show');
+      window.setTimeout(() => {
+        bannerQueue.shift();
+        showBanner();
+      }, 450);
+    }, ms);
+  };
+  banner.addEventListener('click', () => banner.classList.remove('show'));
+  vitalBtn.addEventListener('click', () => note(t.vitalityHint));
 
   // ---- Wishes ----
   const wishBox = $('.wish-list');
@@ -635,7 +680,11 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   $('.open-herb').addEventListener('click', () => openHerb(!herbSheet.classList.contains('open')));
   $('.close-herb').addEventListener('click', () => openHerb(false));
 
-  $('.open-photo').addEventListener('click', () => setPhoto(true));
+  $('.open-photo').addEventListener('click', () => {
+    volPanel.classList.remove('open');
+    volBtn.setAttribute('aria-expanded', 'false');
+    setPhoto(true);
+  });
   $('.close-photo').addEventListener('click', () => setPhoto(false));
   $('.shutter').addEventListener('click', () => {
     const flash = $('.flash');
@@ -665,10 +714,6 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     welcomeEl.setAttribute('aria-hidden', 'true');
   });
 
-  // ---- Caption ----
-  const captionEl = $('.caption');
-  let captionTimer = 0;
-
   // Cards rise in when a panel opens or changes tab, not on every refresh.
   const introTimers = new WeakMap<HTMLElement, number>();
   function intro(el: HTMLElement) {
@@ -690,7 +735,6 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
 
   let tool: Tool = { type: 'seed', kind: 'moss' };
   let confirmTimer = 0;
-  let toastTimer = 0;
   let inspectTimer = 0;
   const counts: Partial<Record<SeedKind, number>> = {};
 
@@ -808,7 +852,8 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       );
     },
     dismissHint() {
-      hint.classList.add('gone');
+      clearTimeout(brandTimer);
+      brand.classList.add('gone');
     },
     setPouch(pouch) {
       for (const b of buttons) {
@@ -850,10 +895,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       if (JSON.stringify(next) !== JSON.stringify(tool)) choose(next, b);
     },
     toast(msg) {
-      toastEl.textContent = msg;
-      toastEl.classList.add('show');
-      clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), 2200);
+      note(msg, 'soft');
     },
     flyReward(from, kind, amount, pouch) {
       const target = root.querySelector<HTMLElement>(`[data-seed="${kind}"]`)!;
@@ -926,17 +968,12 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       if (vitalText.textContent !== label) vitalText.textContent = label;
     },
     announce(title, detail) {
-      banner.querySelector('strong')!.textContent = title;
-      banner.querySelector('span')!.textContent = detail;
-      banner.classList.add('show');
-      clearTimeout(bannerTimer);
-      bannerTimer = window.setTimeout(() => banner.classList.remove('show'), 5200);
+      // Big news waits its turn instead of covering the last one.
+      bannerQueue.push([title, detail]);
+      if (bannerQueue.length === 1) showBanner();
     },
     caption(text) {
-      captionEl.textContent = text;
-      captionEl.classList.add('show');
-      clearTimeout(captionTimer);
-      captionTimer = window.setTimeout(() => captionEl.classList.remove('show'), 3800);
+      note(text, 'info');
     },
     setSeasonal(label, tone) {
       const key = `${label}|${tone}`;

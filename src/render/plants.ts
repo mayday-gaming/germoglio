@@ -7,6 +7,7 @@ import { isoX, isoY, LEVEL_H, WATER_DROP } from './iso';
 import type { Particles } from './particles';
 import type { Drawable } from './life';
 import { setRoofSnow } from './shapes';
+import { SpriteCache } from './spritecache';
 import { drawCanal, drawWall, formFor, heightOf } from './specials';
 import { drawTile, surfaceLevel } from './terrain';
 
@@ -95,6 +96,8 @@ export interface Light {
 export class PlantLayer {
   private anims = new Map<number, Anim>();
   private ghosts: Ghost[] = [];
+  /** Cached pictures of plants that hold still. */
+  readonly sprites = new SpriteCache();
   private bubbles = new Map<number, Bubble>();
   private lostBubbles: Bubble[] = [];
   readonly f: FormCtx = defaultFormCtx();
@@ -648,12 +651,22 @@ export class PlantLayer {
     ctx.scale(sx * bx, Math.max(0.001, sy * droop * by));
     const wk = a.wiltK;
     const fk = a.frostK;
-    if (wk > 0.02)
-      ctx.filter = `saturate(${(1 - 0.75 * wk).toFixed(2)}) sepia(${(0.4 * wk).toFixed(2)}) brightness(${(1 - 0.08 * wk).toFixed(2)})`;
-    else if (fk > 0.02)
-      ctx.filter = `saturate(${(1 - 0.65 * fk).toFixed(2)}) brightness(${(1 + 0.1 * fk).toFixed(2)})`;
-    formFor(p)(ctx, f);
-    ctx.filter = 'none';
+    // Settled values snap, so the cached picture of a wilted plant is reused.
+    const w2 = wk > 0.98 ? 1 : wk;
+    const f2 = fk > 0.98 ? 1 : fk;
+    const filter =
+      w2 > 0.02
+        ? `saturate(${(1 - 0.75 * w2).toFixed(2)}) sepia(${(0.4 * w2).toFixed(2)}) brightness(${(1 - 0.08 * w2).toFixed(2)})`
+        : f2 > 0.02
+          ? `saturate(${(1 - 0.65 * f2).toFixed(2)}) brightness(${(1 + 0.1 * f2).toFixed(2)})`
+          : '';
+    const settled = (w2 < 0.02 || w2 === 1) && (f2 < 0.02 || f2 === 1);
+    const form = formFor(p);
+    if (!(settled && this.sprites.draw(ctx, p, form, f, filter))) {
+      if (filter) ctx.filter = filter;
+      form(ctx, f);
+      ctx.filter = 'none';
+    }
     ctx.restore();
     const trouble = Math.max(wk, fk);
     if (trouble > 0.05) this.drawTrouble(ctx, p, c.x, c.y, time, motion, trouble);
