@@ -1319,3 +1319,31 @@ button:focus-visible,
 .questsheet {
   z-index: 5;
 }
+
+/* ---------- M9: more seeds, the watering can stays in reach ---------- */
+.toolbar .sep {
+  position: sticky;
+  right: 54px;
+  flex: none;
+}
+.tool[data-water] {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: hsla(200, 30%, 96%, 0.92);
+  box-shadow: -8px 0 12px -6px hsla(200, 30%, 30%, 0.18);
+}
+.tool[data-water].on {
+  background: #fff;
+}
+@media (max-width: 420px) {
+  .toolbar .sep {
+    right: 47px;
+  }
+}
+.tool[data-water] {
+  z-index: 6;
+}
+.toolbar .tool:not([data-water]) .count {
+  z-index: 1;
+}

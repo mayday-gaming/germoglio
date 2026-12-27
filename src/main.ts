@@ -275,10 +275,11 @@ function tryCollect(sx: number, sy: number) {
   const hit = renderer.pickPollen(sx, sy);
   if (!hit) return false;
   const from = renderer.pollenScreen(hit) ?? { x: sx, y: sy };
+  const honey = sim.nearHive(hit.gx, hit.gy);
   const kind = sim.collect(hit.gx, hit.gy);
   if (!kind) return false;
   hud.setDiscovered(sim.discovered, true);
-  requestAnimationFrame(() => hud.flyReward(from, kind, 1, { ...sim.pouch }));
+  requestAnimationFrame(() => hud.flyReward(from, kind, honey ? 2 : 1, { ...sim.pouch }));
   navigator.vibrate?.(12);
   return true;
 }
@@ -406,6 +407,8 @@ startLoop({
           hud.announce(t.levelUp(levelTitle(e.level)), t.gifts(gifts));
           hud.setPouch(sim.pouch);
           audio.happening('legendary');
+          const unlocked = Object.keys(e.gift).find((k) => t.unlock[k]);
+          if (unlocked) setTimeout(() => hud.caption(t.unlock[unlocked]!), 4500);
         } else if (e.type === 'achievement') {
           hud.caption(t.achievement(achievementText(e.id)[0]!));
           audio.collected();
@@ -443,8 +446,10 @@ startLoop({
         }
       }
       for (const e of events)
-        if (e.type === 'discovered') hud.setDiscovered(sim.discovered, true);
-        else if (e.type === 'reward') {
+        if (e.type === 'discovered') {
+          hud.setDiscovered(sim.discovered, true);
+          hud.setPouch(sim.pouch);
+        } else if (e.type === 'reward') {
           const c = renderer.tileCenter(e);
           const at = renderer.worldToScreen(c.x, c.y - 30);
           hud.flyReward(at, e.kind, e.amount, { ...sim.pouch });
@@ -484,3 +489,12 @@ startLoop({
     if (inspected && hud.inspecting()) hud.moveInspect(inspectInfo(inspected), anchorOf(inspected));
   },
 });
+
+// Debug hook for automated checks: ?debug exposes the simulation.
+if (params.has('debug'))
+  Object.defineProperty(window, '__sim', { get: () => sim, configurable: true });
+if (params.has('debug'))
+  Object.defineProperty(window, '__glide', {
+    value: (gx: number, gy: number) => renderer.glideTo(gx, gy),
+    configurable: true,
+  });
