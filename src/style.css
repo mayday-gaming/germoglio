@@ -1968,3 +1968,11 @@ button:focus-visible,
     text-overflow: ellipsis;
   }
 }
+
+/* The title sits high, clear of the news card. */
+.brand {
+  top: calc(env(safe-area-inset-top) + 9%);
+}
+.banner {
+  top: 30%;
+}

@@ -289,14 +289,8 @@ const moss: Form[] = [
     const b = P(0.28, 0.2);
     bush(ctx, b.x, b.y, 5, f);
     ellipse(ctx, 2, 1, 16, 7, 'rgba(30,50,20,0.18)');
-    ctx.fillStyle = hsl(26, 32, 38);
-    ctx.fillRect(-1.8, -16, 3.6, 16);
-    const s = f.sway * 2.5;
-    const hue = f.variant === 3 ? (f.leafHue > 60 ? 34 : 14) : f.leafHue;
-    circle(ctx, s - 7, -20, 9, hsl(hue, 34, 42));
-    circle(ctx, s + 7, -21, 9, hsl(hue, 34, 40));
-    circle(ctx, s, -28, 11, hsl(hue, 36, 48));
-    circle(ctx, s - 3, -31, 6, hsl(hue, 40, 58));
+    // The grove's tree follows the seasons like every other tree.
+    crown(ctx, 0, 0, 10.5, f);
     const c = P(-0.3, 0.15);
     bush(ctx, c.x, c.y, 6, f);
   },

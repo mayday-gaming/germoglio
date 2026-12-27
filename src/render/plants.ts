@@ -672,13 +672,17 @@ export class PlantLayer {
     if (trouble > 0.05) this.drawTrouble(ctx, p, c.x, c.y, time, motion, trouble);
     // A house's wish: a small speech bubble that comes and goes softly.
     const house = sim.hood.houses.get(sim.idx(p.gx, p.gy));
+    // A light is only wished for when evening comes; by day the bubble would just be noise.
+    const missing = house?.missing.filter((n) => n !== 'light' || f.night > 0.35) ?? [];
     const want =
-      house && house.missing.length && trouble < 0.05
-        ? NEED_ORDER.find((n) => house.missing.includes(n))!
-        : null;
+      missing.length && trouble < 0.05 ? NEED_ORDER.find((n) => missing.includes(n))! : null;
     if (want) a.need = want;
     a.needK += ((want ? 1 : 0) - a.needK) * (1 - Math.exp(-dt * 4));
-    if (a.needK > 0.03 && a.need) this.drawNeed(ctx, p, c.x, c.y, time, motion, a.needK, a.need);
+    if (a.needK > 0.03 && a.need) {
+      // From afar, a wish is just a small coloured dot; close up, the full bubble.
+      if (this.zoom < 1.2) this.drawNeedDot(ctx, p, c.x, c.y, a.needK, a.need);
+      else this.drawNeed(ctx, p, c.x, c.y, time, motion, a.needK, a.need);
+    }
     // Happy houses let a heart float up now and then.
     if (house?.happy && motion > 0) {
       const period = 9 + (p.variant % 5);
@@ -775,6 +779,27 @@ export class PlantLayer {
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  /** Camera zoom, set by the renderer each frame. */
+  zoom = 1;
+
+  private drawNeedDot(
+    ctx: CanvasRenderingContext2D,
+    p: Plant,
+    x: number,
+    y: number,
+    k: number,
+    need: Need,
+  ) {
+    const hue = need === 'water' ? 200 : need === 'green' ? 110 : need === 'light' ? 44 : 300;
+    ctx.fillStyle = `hsla(${hue},70%,55%,${(0.9 * k).toFixed(3)})`;
+    ctx.strokeStyle = `rgba(255,255,255,${(0.9 * k).toFixed(3)})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(x + 9, y - heightOf(p) - 4, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
   /** A speech bubble with what a house would like nearby. */

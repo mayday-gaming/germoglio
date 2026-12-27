@@ -13,6 +13,7 @@ import { SEA_BOTTOM, SEA_TOP } from './palette';
 import { Atmosphere, type AtmosState } from './atmosphere';
 import { HappeningLayer } from './happenings';
 import { Fauna } from './fauna';
+import { Ambient } from './ambient';
 import { Boats } from './boats';
 import { SpecialIsles } from './islands';
 import { wonderDrawables } from './wonders';
@@ -49,6 +50,7 @@ export class Renderer {
   private people = new Inhabitants();
   private fauna = new Fauna();
   private isles = new SpecialIsles();
+  private ambient = new Ambient();
   private boats = new Boats();
   private happenings = new HappeningLayer();
   /** Photo mode hides debug overlays and edge markers. */
@@ -422,6 +424,7 @@ export class Renderer {
     people.push(...this.fauna.drawables(this.sim, time, atmos.night, m, atmos.snow));
     people.push(...wonderDrawables(this.sim, time, atmos.night, m));
     people.push(...this.boats.drawables(this.sim, dt, time, m, atmos.night));
+    this.plants.zoom = cam.zoom;
     this.plants.draw(ctx, this.sim, dt, time, view, m, atmos, people);
     for (const h of this.plants.hearts.splice(0))
       this.particles.burst({
@@ -438,6 +441,17 @@ export class Renderer {
         life: 2.2,
         size: 2,
       });
+    const mood = {
+      time,
+      dt,
+      night: atmos.night,
+      season: atmos.season,
+      rain: atmos.rain,
+      wind: wind.gust,
+      motion: m,
+    };
+    this.ambient.update(this.sim, mood, view, this.particles);
+    this.ambient.draw(ctx, mood, view);
     this.drawRipples(ctx, dt);
     this.particles.draw(ctx, dt);
     this.isles.draw(ctx, this.sim, time, atmos.night, m, wind.gust);

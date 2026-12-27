@@ -69,13 +69,13 @@ export interface DirectorState {
 
 /** Seconds between events of each tier: [min, max]. */
 const PACE: Record<Rarity | 'wish', [number, number]> = {
-  common: [70, 140],
-  unusual: [420, 720],
-  rare: [1500, 2700],
-  legendary: [5400, 10800],
-  wish: [300, 540],
+  common: [28, 60],
+  unusual: [200, 380],
+  rare: [800, 1500],
+  legendary: [2700, 5400],
+  wish: [180, 330],
 };
-const MAX_ACTIVE = 2;
+const MAX_ACTIVE = 3;
 const MAX_WISHES = 2;
 const DIARY_LIMIT = 200;
 
