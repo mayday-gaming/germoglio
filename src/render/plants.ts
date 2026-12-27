@@ -574,7 +574,7 @@ export class PlantLayer {
     a.plantT += dt;
     a.bounce += dt;
     const ease = 1 - Math.exp(-dt * 3);
-    a.wiltK += ((p.wilted ? 1 : 0) - a.wiltK) * ease;
+    a.wiltK += ((p.wilted || p.battered ? 1 : 0) - a.wiltK) * ease;
     a.frostK += ((p.frozen ? 1 : 0) - a.frostK) * ease;
 
     // Any change of shape (growth, stacking, combination) cross-fades.

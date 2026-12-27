@@ -41,7 +41,18 @@ export interface TradeView {
   offers: { give: [SeedKind, number][]; get: [SeedKind, number][]; can: boolean }[];
 }
 
+export interface DailyView {
+  date: string;
+  goal: string;
+  seeds: string;
+  best: number | null;
+  playing: boolean;
+}
+
 export interface Hud {
+  setSeasonal: (label: string | null, tone: string) => void;
+  setPlaying: (label: string | null) => void;
+  setDaily: (v: DailyView | null) => void;
   setBoat: (label: string | null) => void;
   showTrade: (v: TradeView) => void;
   updateTrade: (v: TradeView | null) => void;
@@ -76,7 +87,7 @@ export interface Hud {
   setWishes: (wishes: Wish[]) => void;
   /** Refresh the diary if it is open (cheap otherwise). */
   setDiary: (entries: DiaryEntry[], seen: Set<string>) => void;
-  welcome: (lines: string[]) => void;
+  welcome: (lines: string[], title?: string) => void;
   showPhoto: (dataUrl: string) => void;
   /** Quests, level and achievements (repaints only when open or changed). */
   setVillage: (v: VillageView) => void;
@@ -113,6 +124,8 @@ interface HudOptions {
   /** The herbarium is about to open: refresh its pages. */
   onHerbOpen: () => void;
   onBoat: () => void;
+  onDaily: () => void;
+  onLeaveDaily: () => void;
   onTrade: (i: number) => void;
   settings: Settings;
   onSettings: (s: Partial<Settings>) => void;
@@ -146,7 +159,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <span class="vital-bar"><b></b></span>
       <span class="vital-text"></span>
     </button>
-    <div class="wishes" aria-live="polite"><div class="boat-slot"></div><div class="wish-list"></div></div>
+    <div class="wishes" aria-live="polite"><div class="play-slot"></div><div class="season-slot"></div><div class="boat-slot"></div><div class="wish-list"></div></div>
     <div class="banner" role="status" aria-live="polite"><strong></strong><span></span></div>
     <p class="caption" aria-live="polite"></p>
     <section class="diary" aria-label="${t.diary}" aria-hidden="true">
@@ -161,6 +174,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     <section class="diary questsheet" aria-label="${t.quests}" aria-hidden="true">
       <header><h2 class="q-title"></h2><button class="icon-btn close-quests" aria-label="${t.close}">${CLOSE}</button></header>
       <div class="q-level"><span class="q-lvl"></span><span class="q-bar"><b></b></span><small class="q-stars"></small></div>
+      <div class="daily"></div>
       <nav class="tabs" role="tablist">
         <button role="tab" class="tab qtab on" data-qtab="quests" aria-selected="true">${t.quests}</button>
         <button role="tab" class="tab qtab" data-qtab="ach" aria-selected="false">${t.achievements}</button>
@@ -398,6 +412,22 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     if (b && !b.disabled) opts.onTrade(Number(b.dataset.offer));
   });
   boatSlot.addEventListener('click', () => opts.onBoat());
+  // ---- Seasonal events and the daily challenge ----
+  const seasonSlot = $('.season-slot');
+  const playSlot = $('.play-slot');
+  const dailyEl = $('.daily');
+  let seasonLabel = '';
+  let playLabel = '';
+  let dailyKey = '';
+  playSlot.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-leave]')) opts.onLeaveDaily();
+  });
+  dailyEl.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-daily]')) {
+      openQuests(false);
+      opts.onDaily();
+    }
+  });
   wishBox.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-wish]');
     const w = b && wishList.find((x) => String(x.id) === b.dataset.wish);
@@ -908,6 +938,32 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       clearTimeout(captionTimer);
       captionTimer = window.setTimeout(() => captionEl.classList.remove('show'), 3800);
     },
+    setSeasonal(label, tone) {
+      const key = `${label}|${tone}`;
+      if (key === seasonLabel) return;
+      seasonLabel = key;
+      seasonSlot.innerHTML = label
+        ? `<div class="wish season-chip ${tone}"><span>${esc(label)}</span></div>`
+        : '';
+    },
+    setPlaying(label) {
+      if ((label ?? '') === playLabel) return;
+      playLabel = label ?? '';
+      playSlot.innerHTML = label
+        ? `<div class="wish play-chip"><span>${esc(label)}</span><button class="pill" data-leave>${esc(t.leaveDaily)}</button></div>`
+        : '';
+    },
+    setDaily(v) {
+      const key = JSON.stringify(v);
+      if (key === dailyKey) return;
+      dailyKey = key;
+      dailyEl.innerHTML = v
+        ? `<article class="quest daily-card"><p class="q-when">${esc(t.dailyTitle)} · ${esc(v.date)}</p>
+            <p class="q-text">${esc(v.goal)}</p>
+            <p class="q-small">${esc(v.seeds)}${v.best !== null ? ` · ${esc(t.dailyBest(v.best))}` : ''}</p>
+            <button class="pill" data-daily ${v.playing ? 'disabled' : ''}>${esc(v.best !== null ? t.dailyAgain : t.dailyPlay)}</button></article>`
+        : '';
+    },
     setBoat(label) {
       boatSlot.innerHTML = label
         ? `<button class="wish boat-chip"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 16h16l-2.5 4h-11z" fill="hsl(20,40%,42%)"/><path d="M11 4v11H5z" fill="hsl(200,60%,60%)"/><path d="M12.5 6v9H18z" fill="#fff" stroke="hsl(200,30%,60%)"/></svg><span>${esc(label)}</span></button>`
@@ -942,7 +998,8 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       diarySeen = seen;
       if (diary.classList.contains('open')) paintDiary();
     },
-    welcome(lines) {
+    welcome(lines, title) {
+      welcomeEl.querySelector('h2')!.textContent = title ?? t.welcome;
       welcomeEl.querySelector('ul')!.innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join('');
       welcomeEl.classList.add('show');
       welcomeEl.setAttribute('aria-hidden', 'false');

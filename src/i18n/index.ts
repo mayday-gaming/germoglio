@@ -8,6 +8,19 @@ const it = {
   water: 'Annaffiatoio',
   shovel: 'Pala',
   herb: 'Erbario',
+  leaveDaily: 'Torna a casa',
+  dailyTitle: 'Sfida del giorno',
+  dailyPlay: 'Gioca',
+  dailyAgain: 'Riprova',
+  dailyBest: (n: number) => `record di oggi: ${n} semi avanzati`,
+  dailySeeds: (n: number) => `${n} semi nella bisaccia, la crescita va al doppio`,
+  dailyChip: (goal: string, done: number, need: number, left: number) =>
+    `Sfida: ${goal} · ${done}/${need} · ${left} semi`,
+  dailyDone: 'Sfida completata!',
+  dailyScore: (left: number, best: number) =>
+    `Ti sono rimasti ${left} semi. Il tuo record di oggi è ${best}.`,
+  dailyWelcome:
+    'Un’isoletta uguale per tutti, oggi. Pochi semi contati e un solo obiettivo: più semi ti avanzano, meglio è.',
   boat: 'Barca',
   notNow: 'Non ora',
   free: 'niente',
@@ -158,6 +171,19 @@ const en: Strings = {
   water: 'Watering can',
   shovel: 'Shovel',
   herb: 'Herbarium',
+  leaveDaily: 'Back home',
+  dailyTitle: 'Daily challenge',
+  dailyPlay: 'Play',
+  dailyAgain: 'Try again',
+  dailyBest: (n: number) => `today's best: ${n} seeds left`,
+  dailySeeds: (n: number) => `${n} seeds in the pouch, growth at double speed`,
+  dailyChip: (goal: string, done: number, need: number, left: number) =>
+    `Challenge: ${goal} · ${done}/${need} · ${left} seeds`,
+  dailyDone: 'Challenge complete!',
+  dailyScore: (left: number, best: number) =>
+    `You have ${left} seeds left. Your best today is ${best}.`,
+  dailyWelcome:
+    'The same little island for everyone today. A few counted seeds and one goal: the more seeds left over, the better.',
   boat: 'Boat',
   notNow: 'Not now',
   free: 'nothing',

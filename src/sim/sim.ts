@@ -18,6 +18,8 @@ import { revealThreshold, VITALITY } from './data/progress';
 import { Director, type DirectorState, type Happening, type Wish } from './events/director';
 import { Village, type Quest, type VillageState } from './village/village';
 import { HAPPY_POLLEN, Neighbourhood, type DistrictName, type HoodState } from './neighbourhood';
+import { Seasons, DROUGHT_THIRST, type SeasonalKind, type SeasonsState } from './seasons';
+import { challengeMet, type ChallengeGoal } from './challenge';
 import { Harbor, type HarborState, type Offer, type Visit } from './harbor';
 import { CRYSTAL_BOOST, Wonders, type Wonder, type WondersState } from './wonders';
 import {
@@ -56,6 +58,8 @@ export interface Plant {
   wilted?: boolean;
   /** A winter sprout with no warmth nearby: it waits for spring or a lamp. */
   frozen?: boolean;
+  /** Hit by the sea in a storm: rests until the storm is over. */
+  battered?: boolean;
 }
 
 export interface Stats {
@@ -70,6 +74,10 @@ export interface Stats {
   brambles: number;
   /** Trades made with boats. */
   trades: number;
+  /** Seasonal events passed with full marks. */
+  stormsHeld: number;
+  droughtsPassed: number;
+  festivals: number;
 }
 
 export interface Pollen {
@@ -142,7 +150,15 @@ export type SimEvent =
   | { type: 'herb'; id: string }
   | { type: 'boatArrived'; visit: Visit }
   | { type: 'boatLeaving'; visit: Visit }
-  | { type: 'traded'; visit: Visit; offer: Offer };
+  | { type: 'traded'; visit: Visit; offer: Offer }
+  | {
+      type: 'seasonal';
+      kind: SeasonalKind;
+      phase: 'warn' | 'start' | 'end';
+      stars: number;
+      ok: boolean;
+    }
+  | { type: 'challengeDone'; left: number };
 
 export type PlantResult = 'ok' | 'stack' | 'occupied' | 'water' | 'soil' | 'empty' | 'notReady';
 
@@ -173,6 +189,7 @@ export interface SimSave {
   hood?: HoodState;
   wonders?: WondersState;
   harbor?: HarborState;
+  seasons?: SeasonsState;
   stats?: Stats;
 }
 
@@ -223,6 +240,8 @@ const BRAMBLE_LEVEL = 3;
 const BRAMBLE_CHANCE = 1 / 150;
 const BRAMBLE_CREEP = 120;
 const BRAMBLE_SLOW = 0.6;
+/** The daily challenge grows twice as fast, so a round fits a coffee break. */
+const CHALLENGE_SPEED = 2;
 /** Beehives double the pollen gathered within this many tiles. */
 const HIVE_RADIUS = 2;
 const REVEAL_GAP = 30; // seconds between two new lands, at least
@@ -295,9 +314,17 @@ export class Sim {
     honey: 0,
     brambles: 0,
     trades: 0,
+    stormsHeld: 0,
+    droughtsPassed: 0,
+    festivals: 0,
   };
   /** Boats and trades at the pier. */
   harbor: Harbor;
+  /** Drought, storm surge and winter festival. */
+  seasons: Seasons;
+  /** Set for the daily challenge: a small island with counted seeds and one goal. */
+  challenge: ChallengeGoal | null = null;
+  challengeDone = false;
   /** Houses, their wishes and districts. */
   hood: Neighbourhood;
   /** Wonders and the herbarium. */
@@ -321,6 +348,7 @@ export class Sim {
     this.hood = new Neighbourhood(this);
     this.wonders = new Wonders(this);
     this.harbor = new Harbor(this);
+    this.seasons = new Seasons(this);
   }
 
   idx(gx: number, gy: number) {
@@ -607,9 +635,9 @@ export class Sim {
 
   /** Growth speed multiplier from moisture: thirsty plants slow down but never stop. */
   growthFactor(p: Plant) {
-    if (p.wilted || p.frozen) return 0;
+    if (p.wilted || p.frozen || p.battered) return 0;
     const def = SEEDS[p.kind];
-    let f = SEASON_GROWTH[this.clock.season];
+    let f = SEASON_GROWTH[this.clock.season] * (this.challenge ? CHALLENGE_SPEED : 1);
     if (this.wonders?.boosted.has(this.idx(p.gx, p.gy))) f *= CRYSTAL_BOOST;
     if (!def.wild && this.neighbours(p).some((n) => n.kind === 'bramble' && n.stage >= 2))
       f *= BRAMBLE_SLOW;
@@ -633,6 +661,11 @@ export class Sim {
     this.tick += Math.max(1, Math.round(dt * TICKS_PER_SECOND));
     this.salt = 0;
     this.clock = clockAt(this.tick, this.seed);
+    // Seasonal events set the sky: a storm brings rain, a drought clears it.
+    if (this.seasons?.isOn('storm'))
+      this.clock = { ...this.clock, weather: { kind: 'rain', intensity: 1 } };
+    else if (this.seasons?.isOn('drought'))
+      this.clock = { ...this.clock, weather: { kind: 'clear', intensity: 1 } };
     this.updateMoisture(dt);
 
     // Iterate in index order so the result never depends on insertion order.
@@ -665,13 +698,17 @@ export class Sim {
     if (this.dirty) this.refreshForms();
     if (Math.floor(prevTick / TICKS_PER_SECOND) !== Math.floor(this.tick / TICKS_PER_SECOND)) {
       this.updateHardship();
-      this.updateBrambles();
       this.wonders.update();
       this.hood.update();
-      this.harbor.update();
-      this.checkReveal();
       this.director.update();
-      this.village.update();
+      if (this.challenge) this.checkChallenge();
+      else {
+        this.updateBrambles();
+        this.harbor.update();
+        this.seasons.update();
+        this.checkReveal();
+        this.village.update();
+      }
     }
   }
 
@@ -710,7 +747,8 @@ export class Sim {
       const def = SEEDS[p.kind];
       const thirsty = def.thirst > 0 && p.form !== 'bridge';
       if (thirsty) {
-        const tooDry = this.moisture[k]! < def.thirst - WILT_MARGIN;
+        const drought = this.seasons.isOn('drought') ? DROUGHT_THIRST : 0;
+        const tooDry = this.moisture[k]! < def.thirst - WILT_MARGIN + drought;
         p.dry = tooDry ? (p.dry ?? 0) + 1 : Math.max(0, (p.dry ?? 0) - 4);
         const was = !!p.wilted;
         p.wilted = was ? p.dry > 40 : p.dry >= WILT_AFTER;
@@ -741,6 +779,16 @@ export class Sim {
     if (this.moisture[i]! < 0.35) return;
     this.addPlant(gx, gy, p.kind, p.gen + 1);
     this.events.push({ type: 'sown', gx, gy, kind: p.kind });
+  }
+
+  // ---------- Daily challenge ----------
+
+  private checkChallenge() {
+    if (this.challengeDone || !this.challenge) return;
+    if (!challengeMet(this, this.challenge)) return;
+    this.challengeDone = true;
+    const left = Object.values(this.pouch).reduce((a, b) => a + b, 0);
+    this.events.push({ type: 'challengeDone', left });
   }
 
   // ---------- Brambles ----------
@@ -814,7 +862,7 @@ export class Sim {
   }
 
   private tickPollen(p: Plant, k: number) {
-    if (p.gen > 0 || p.wilted || SEEDS[p.kind].wild) return; // self-sown moss stays quiet, or meadows would flood the pouch
+    if (p.gen > 0 || p.wilted || p.battered || SEEDS[p.kind].wild) return; // self-sown moss stays quiet, or meadows would flood the pouch
     if (p.pollenTick === undefined) {
       // First bubble comes a bit sooner, so maturing feels rewarding.
       p.pollenTick = this.tick + Math.round((8 + this.rand() * 22) * TICKS_PER_SECOND);
@@ -1148,6 +1196,7 @@ export class Sim {
       hood: this.hood.save(),
       wonders: this.wonders.save(),
       harbor: this.harbor.save(),
+      seasons: this.seasons.save(),
       stats: { ...this.stats },
       savedAt: Date.now(),
     };
@@ -1192,6 +1241,7 @@ export class Sim {
     if (raw.v === 3) this.hood.load(raw.hood);
     this.wonders.load(raw.v === 3 ? raw.wonders : undefined);
     if (raw.v === 3) this.harbor.load(raw.harbor);
+    if (raw.v === 3) this.seasons.load(raw.seasons);
     if (raw.v === 3 && raw.stats) this.stats = { ...this.stats, ...raw.stats };
     this.dirty = true;
     this.refreshForms();

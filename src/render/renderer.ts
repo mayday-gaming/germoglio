@@ -441,6 +441,7 @@ export class Renderer {
     this.drawRipples(ctx, dt);
     this.particles.draw(ctx, dt);
     this.isles.draw(ctx, this.sim, time, atmos.night, m, wind.gust);
+    this.drawSeasonal(ctx, dt, time);
     this.drawDistricts(ctx, dt);
     ctx.restore();
 
@@ -508,6 +509,25 @@ export class Renderer {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.atmosphere.tint(ctx, W, H, atmos);
+    // A drought warms the whole picture a touch; a storm darkens it.
+    const sa = this.sim.seasons.active;
+    this.heat +=
+      ((sa?.phase === 'on' && sa.kind === 'drought' ? 1 : 0) - this.heat) * damp(1.5, dt);
+    this.gloom +=
+      ((sa?.phase === 'on' && sa.kind === 'storm' ? 1 : 0) - this.gloom) * damp(1.5, dt);
+    if (this.heat > 0.01 || this.gloom > 0.01) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      if (this.heat > 0.01) {
+        ctx.fillStyle = `rgba(255,214,160,${(0.35 * this.heat).toFixed(3)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      if (this.gloom > 0.01) {
+        ctx.fillStyle = `rgba(150,165,185,${(0.45 * this.gloom).toFixed(3)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.restore();
+    }
     ctx.restore();
     ctx.save();
     ctx.translate(0, rise);
@@ -679,6 +699,37 @@ export class Renderer {
       });
       ctx.restore();
     }
+  }
+
+  /** Sea spray on the shore during a storm surge. */
+  private sprayTimer = 0;
+  private heat = 0;
+  private gloom = 0;
+  private drawSeasonal(ctx: CanvasRenderingContext2D, dt: number, time: number) {
+    const a = this.sim.seasons.active;
+    if (!a || a.phase !== 'on' || a.kind !== 'storm' || !a.coast.length) return;
+    this.sprayTimer -= dt;
+    if (this.sprayTimer > 0) return;
+    this.sprayTimer = 0.12;
+    const k = a.coast[Math.floor((time * 7919) % a.coast.length)]!;
+    const gx = k % this.sim.size;
+    const gy = Math.floor(k / this.sim.size);
+    const c = this.tileCenter({ gx, gy });
+    this.particles.burst({
+      x: c.x + (Math.random() - 0.5) * 20,
+      y: c.y + 4,
+      count: 10,
+      hue: 200,
+      sat: 30,
+      light: 96,
+      speed: 26,
+      up: 44,
+      gravity: 120,
+      life: 0.9,
+      size: 1.6,
+      floor: c.y + 6,
+    });
+    void ctx;
   }
 
   /** Names of districts float over them when the view is wide enough to see the town. */

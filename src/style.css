@@ -1640,3 +1640,81 @@ button:focus-visible,
   font-size: 13px;
   color: hsl(30, 15%, 50%);
 }
+
+/* ---------- M14: seasonal events and the daily challenge ---------- */
+.season-slot,
+.play-slot {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.season-chip {
+  font-style: normal;
+  font-weight: 600;
+  cursor: default;
+}
+.season-chip.drought {
+  background: hsla(36, 90%, 92%, 0.94);
+}
+.season-chip.storm {
+  background: hsla(210, 35%, 90%, 0.94);
+}
+.season-chip.festival {
+  background: hsla(350, 70%, 95%, 0.94);
+}
+.season-chip::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+}
+.play-chip {
+  font-style: normal;
+  font-weight: 600;
+  background: hsla(104, 45%, 94%, 0.95);
+  cursor: default;
+  padding-right: 5px;
+}
+.play-chip .pill {
+  min-height: 28px;
+  padding: 4px 12px;
+  font-size: 12px;
+  background: hsl(104, 30%, 46%);
+  color: #fff;
+}
+.daily-card {
+  margin: 4px 0 8px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 18px;
+  background: linear-gradient(135deg, hsla(48, 90%, 92%, 0.9), hsla(104, 50%, 92%, 0.9));
+}
+.daily-card .q-when {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: hsl(30, 20%, 42%);
+}
+.daily-card .q-small {
+  margin: 0;
+  font-size: 13px;
+  color: hsl(30, 15%, 40%);
+}
+.daily-card .pill {
+  justify-self: start;
+  background: hsl(104, 30%, 46%);
+  color: #fff;
+}
+.daily-card .pill:disabled {
+  opacity: 0.5;
+}

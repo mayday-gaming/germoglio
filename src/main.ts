@@ -15,6 +15,8 @@ import {
 } from './i18n/herb';
 import { districtName, hoodText } from './i18n/hood';
 import { herbThumb } from './render/thumbs';
+import { challengeText, seasonalChip, seasonalNews } from './i18n/seasonal';
+import { challengeProgress, startChallenge, todaysChallenge } from './sim/challenge';
 import { HERB_PAGES, WONDER_ORDER } from './sim/wonders';
 import { NEED_ORDER } from './sim/neighbourhood';
 import { forgetWorld, lastSeed, loadFlag, loadWorld, saveFlag, saveWorld } from './save/storage';
@@ -102,9 +104,15 @@ const hud = createHud(document.getElementById('hud')!, {
     });
   },
   onRestart: () => {
+    if (sim.challenge) {
+      startDaily();
+      return;
+    }
     forgetWorld(sim.island.seedCode);
     loadIsland(sim.island.seedCode, true, true);
   },
+  onDaily: () => startDaily(),
+  onLeaveDaily: () => leaveDaily(),
   audio: audio.settings,
   onWish: (w) => {
     renderer.glideTo(w.gx, w.gy);
@@ -136,6 +144,10 @@ const hud = createHud(document.getElementById('hud')!, {
   },
   onAudioChange: (s) => audio.setSettings(s),
   onNewIsland: () => {
+    if (sim.challenge) {
+      leaveDaily();
+      return;
+    }
     saveWorld(sim.save());
     loadIsland(randomSeedCode());
   },
@@ -151,17 +163,8 @@ function loadIsland(code: string, instant = false, fresh = false) {
   const saved = fresh ? null : loadWorld(code);
   let away: string[] | null = null;
   if (saved && next.load(saved)) away = growWhileAway(next, saved.savedAt);
-  renderer.setWorld(next, instant, () => {
-    sim = next;
-    hud.setPouch(sim.pouch);
-    hud.setDiscovered(sim.discovered);
-    hud.setWishes(sim.director.wishes);
-    hud.hideInspect();
-    if (away) hud.welcome(away);
-    inspected = null;
-  });
-  if (instant) sim = next;
-  hud.setSeed(code);
+  homeCode = code;
+  showWorld(next, code, instant, away);
   try {
     const url = new URL(location.href);
     url.searchParams.set('seed', code);
@@ -169,6 +172,49 @@ function loadIsland(code: string, instant = false, fresh = false) {
   } catch {
     // Some embedded contexts don't allow history changes; the seed is still shown.
   }
+}
+
+let homeCode = '';
+const dailyBest = (date: string) => {
+  try {
+    const v = localStorage.getItem(`germoglio:daily:${date}`);
+    return v === null ? null : Number(v);
+  } catch {
+    return null;
+  }
+};
+
+/** Leave home for today's challenge island (home is saved first). */
+function startDaily() {
+  if (!sim.challenge) saveWorld(sim.save());
+  const c = todaysChallenge();
+  const next = new Sim(createWorld(c.code));
+  startChallenge(next, c);
+  showWorld(next, c.code, false, [t.dailyWelcome, challengeText(c.goal)], t.dailyTitle);
+}
+
+function leaveDaily() {
+  loadIsland(homeCode || lastSeed() || randomSeedCode());
+}
+
+function showWorld(
+  next: Sim,
+  code: string,
+  instant: boolean,
+  away: string[] | null,
+  title?: string,
+) {
+  renderer.setWorld(next, instant, () => {
+    sim = next;
+    hud.setPouch(sim.pouch);
+    hud.setDiscovered(sim.discovered);
+    hud.setWishes(sim.director.wishes);
+    hud.hideInspect();
+    if (away) hud.welcome(away, title);
+    inspected = null;
+  });
+  if (instant) sim = next;
+  hud.setSeed(code);
 }
 
 loadIsland(params.get('seed')?.toUpperCase() || lastSeed() || randomSeedCode(), true);
@@ -543,7 +589,7 @@ window.addEventListener('resize', () => renderer.resize());
 
 // Autosave: every few seconds and whenever the page is hidden.
 function persist() {
-  if (sim) saveWorld(sim.save());
+  if (sim && !sim.challenge) saveWorld(sim.save());
 }
 setInterval(persist, 5000);
 document.addEventListener('visibilitychange', () => {
@@ -584,6 +630,28 @@ startLoop({
           audio.happening('legendary');
           const unlocked = Object.keys(e.gift).find((k) => t.unlock[k]);
           if (unlocked) setTimeout(() => hud.caption(t.unlock[unlocked]!), 4500);
+        } else if (e.type === 'seasonal') {
+          const [title, text] = seasonalNews(
+            e.kind,
+            e.phase,
+            e.ok,
+            e.stars,
+            sim.seasons.active?.target,
+          );
+          hud.announce(title, text);
+          audio.happening(e.phase === 'end' && e.ok ? 'legendary' : 'rare');
+          hud.setPouch(sim.pouch);
+        } else if (e.type === 'challengeDone') {
+          const today = todaysChallenge();
+          const best = Math.max(e.left, dailyBest(today.date) ?? 0);
+          try {
+            localStorage.setItem(`germoglio:daily:${today.date}`, String(best));
+          } catch {
+            /* ignore */
+          }
+          hud.announce(t.dailyDone, t.dailyScore(e.left, best));
+          audio.happening('legendary');
+          sim.director.force('fireworks');
         } else if (e.type === 'boatArrived') {
           hud.caption(t.boatArrived(boatName(e.visit.boat)));
           audio.happening('rare');
@@ -694,6 +762,24 @@ startLoop({
         hud.setBoat(label);
       }
       hud.updateTrade(tradeView());
+      const sa = sim.seasons.active;
+      hud.setSeasonal(
+        sa ? seasonalChip(sa, sa.kind === 'festival' ? sim.seasons.lights() : 0) : null,
+        sa?.kind ?? '',
+      );
+      const today = todaysChallenge();
+      if (sim.challenge) {
+        const [done, need] = challengeProgress(sim, sim.challenge);
+        const left = Object.values(sim.pouch).reduce((a, b) => a + b, 0);
+        hud.setPlaying(t.dailyChip(challengeText(sim.challenge), done, need, left));
+      } else hud.setPlaying(null);
+      hud.setDaily({
+        date: today.date,
+        goal: challengeText(today.goal),
+        seeds: t.dailySeeds(Object.values(today.pouch).reduce((a, b) => a + (b ?? 0), 0)),
+        best: dailyBest(today.date),
+        playing: !!sim.challenge,
+      });
       const stamp = `${sim.wonders.herb.size}|${sim.wonders.list.map((x) => x.id).join()}`;
       if (stamp !== herbStamp) {
         herbStamp = stamp;

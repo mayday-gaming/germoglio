@@ -533,6 +533,24 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     en: ['Night of fireflies', 'Grow three glowblooms'],
   },
   {
+    id: 'stormHeld',
+    stars: 2,
+    it: ['Argine', 'Supera una mareggiata senza danni'],
+    en: ['Sea wall', 'Weather a storm surge unharmed'],
+  },
+  {
+    id: 'droughtPassed',
+    stars: 2,
+    it: ['Acqua per tutti', 'Supera una siccità senza piante appassite'],
+    en: ['Water for all', 'Get through a drought with no wilted plants'],
+  },
+  {
+    id: 'festival',
+    stars: 2,
+    it: ['Luci d’inverno', 'Accendi la festa d’inverno'],
+    en: ['Winter lights', 'Light up the winter festival'],
+  },
+  {
     id: 'level10',
     stars: 0,
     it: ['Arcipelago', 'Raggiungi il livello 10'],
