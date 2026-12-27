@@ -169,6 +169,25 @@ export class Director {
   }
 
   /** A real spot of the kind an event needs, or null if the world has none yet. */
+  /**
+   * The passing boat crosses the screen in a straight line from its spot
+   * (see the renderer): accept the spot only if that whole course is water.
+   */
+  private sailable(x: number, y: number) {
+    const sim = this.sim;
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
+      const px = (-180 + 360 * t) / 32;
+      const py = (30 + 40 * t) / 16;
+      const gx = Math.round(x + (px + py) / 2);
+      const gy = Math.round(y + (py - px) / 2);
+      if (!sim.inside(gx, gy)) return false;
+      if (!isWater(sim.island.tiles[sim.idx(gx, gy)]!.kind)) return false;
+      if (sim.plants.has(sim.idx(gx, gy))) return false;
+    }
+    return true;
+  }
+
   private spot(anchor: Anchor, kind: string): [number, number] | null {
     const sim = this.sim;
     const chunks = [...sim.island.revealed.keys()].sort((a, b) => a - b);
@@ -191,6 +210,7 @@ export class Director {
             continue;
           }
           if (!isWater(t.kind)) continue;
+          if (kind === 'boat' && !this.sailable(x, y)) continue;
           for (const [dx, dy] of [
             [1, 0],
             [-1, 0],

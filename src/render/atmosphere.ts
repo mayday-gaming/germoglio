@@ -59,6 +59,7 @@ export class Atmosphere {
   private rain: Drop[] = [];
   private flakes: Drop[] = [];
   private leaves: Drop[] = [];
+  private leafSeason: Season | '' = '';
   private state: AtmosState | null = null;
 
   compute(clock: Clock, gust: number): AtmosState {
@@ -228,13 +229,24 @@ export class Atmosphere {
     }
     // Leaves: a few in autumn, many on breezy days.
     const autumn = a.season === 'autumn' ? 6 : 0;
-    fill(this.leaves, Math.round(autumn + 28 * a.breeze), () => ({
+    const hues =
+      a.season === 'spring'
+        ? [340, 350, 0, 330]
+        : a.season === 'summer'
+          ? [95, 105, 80, 115]
+          : [18, 30, 42, 8];
+    const amount = a.season === 'winter' ? 0 : Math.round(autumn + 28 * a.breeze);
+    if (this.leafSeason !== a.season) {
+      this.leaves.length = 0;
+      this.leafSeason = a.season;
+    }
+    fill(this.leaves, amount, () => ({
       x: Math.random() * W,
       y: Math.random() * H,
       v: (20 + Math.random() * 30) * dpr,
       len: (3 + Math.random() * 2.5) * dpr,
       phase: Math.random() * 10,
-      hue: [18, 30, 42, 8][Math.floor(Math.random() * 4)]!,
+      hue: hues[Math.floor(Math.random() * 4)]!,
       spin: (Math.random() - 0.5) * 4,
     }));
     for (const l of this.leaves) {
@@ -249,7 +261,8 @@ export class Atmosphere {
       ctx.translate(l.x, l.y);
       ctx.rotate(l.phase * l.spin);
       ctx.scale(1, Math.abs(Math.sin(l.phase * 3)) * 0.7 + 0.3);
-      ctx.fillStyle = `hsla(${l.hue}, 65%, 55%, 0.9)`;
+      ctx.fillStyle =
+        a.season === 'spring' ? `hsla(${l.hue}, 70%, 88%, 0.9)` : `hsla(${l.hue}, 65%, 55%, 0.9)`;
       ctx.beginPath();
       ctx.ellipse(0, 0, l.len, l.len * 0.5, 0, 0, Math.PI * 2);
       ctx.fill();

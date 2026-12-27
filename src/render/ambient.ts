@@ -4,7 +4,7 @@ import { MAX_STAGE } from '../sim/data/seeds';
 import type { Sim } from '../sim/sim';
 import { isWater, tileAt } from '../world/island';
 import { CHUNK, chunkXY } from '../world/world';
-import { isoX, isoY, LEVEL_H } from './iso';
+import { isoX, isoY, LEVEL_H, toGrid } from './iso';
 import type { Particles } from './particles';
 import { heightOf } from './specials';
 
@@ -90,7 +90,10 @@ export class Ambient {
   }
 
   /** Effects that are particles (leaves, splashes) are spawned here. */
+  private sim: Sim | null = null;
+
   update(sim: Sim, m: Mood, view: View, particles: Particles) {
+    this.sim = sim;
     this.scanTimer -= m.dt;
     if (this.scanTimer <= 0) {
       this.scanTimer = 2;
@@ -241,6 +244,10 @@ export class Ambient {
     this.sails = this.sails.filter((s) => s.x > view.minX - 80 && s.x < view.maxX + 80);
     for (const s of this.sails) {
       s.x += s.dir * s.speed * m.dt;
+      // Sails only ever show on open water: over land they wait out of sight.
+      const g = toGrid(s.x, s.y);
+      const tile = this.sim && tileAt(this.sim.island, Math.round(g.gx), Math.round(g.gy));
+      if (!tile || !isWater(tile.kind)) continue;
       const bob = Math.sin(t * 1.3 + s.born) * 0.6;
       ctx.fillStyle = 'rgba(80,60,50,0.55)';
       ctx.fillRect(s.x - 5, s.y + bob, 10, 1.6);

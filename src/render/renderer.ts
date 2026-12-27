@@ -752,7 +752,7 @@ export class Renderer {
   private drawDistricts(ctx: CanvasRenderingContext2D, dt: number) {
     const ds = this.sim.hood.districts;
     const zoom = this.camera.zoom;
-    const want = ds.length && this.labelOf ? Math.max(0, Math.min(1, (1.5 - zoom) / 0.5)) : 0;
+    const want = ds.length && this.labelOf ? Math.max(0, Math.min(1, (1.05 - zoom) / 0.35)) : 0;
     this.labelK += (want - this.labelK) * damp(6, dt);
     if (this.labelK < 0.02 || !this.labelOf) return;
     const px = 1 / zoom;
@@ -761,11 +761,17 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     for (const d of ds) {
       const tile = tileAt(this.sim.island, Math.round(d.cx), Math.round(d.cy));
-      const x = isoX(d.cx, d.cy);
-      const y = isoY(d.cx, d.cy) - (tile?.level ?? 0) * LEVEL_H - 46;
       const name = this.labelOf(d);
-      ctx.font = `600 ${13 * px}px ui-rounded, system-ui, sans-serif`;
+      ctx.font = `600 ${12 * px}px ui-rounded, system-ui, sans-serif`;
       const w = ctx.measureText(name).width + 40 * px;
+      const cam = this.camera;
+      const halfW = cam.viewW / 2 / zoom;
+      // Keep the whole label inside the screen.
+      const x = Math.max(
+        cam.x - halfW + w / 2 + 8 * px,
+        Math.min(cam.x + halfW - w / 2 - 8 * px, isoX(d.cx, d.cy)),
+      );
+      const y = isoY(d.cx, d.cy) - (tile?.level ?? 0) * LEVEL_H - 70;
       const h = 22 * px;
       ctx.globalAlpha = this.labelK * 0.92;
       ctx.fillStyle = 'rgba(255,253,246,0.9)';

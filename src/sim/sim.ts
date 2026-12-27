@@ -870,7 +870,7 @@ export class Sim {
     }
     if (this.pollen.has(k) || this.tick < p.pollenTick) return;
     // Keep the sky calm: only a few bubbles at a time, the others wait their turn.
-    if (this.pollen.size >= Math.max(3, Math.floor(this.plants.size * POLLEN_SHARE))) {
+    if (this.pollen.size >= Math.max(2, Math.min(8, Math.floor(this.plants.size * POLLEN_SHARE)))) {
       p.pollenTick = this.tick + Math.round((5 + this.rand() * 10) * TICKS_PER_SECOND);
       return;
     }

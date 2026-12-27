@@ -68,8 +68,15 @@ export class Harbor {
     for (const step of [2, 1]) {
       const x = gx + dir[0] * step;
       const y = gy + dir[1] * step;
-      if (s.inside(x, y) && s.isWaterTile(x, y) && !s.plants.has(s.idx(x, y)))
-        return { dock: [x, y], dir };
+      if (!s.inside(x, y) || !s.isWaterTile(x, y) || s.plants.has(s.idx(x, y))) continue;
+      // It sails in from ten tiles out: every tile on the way must be water.
+      let open = true;
+      for (let k = 1; k <= 10 && open; k++) {
+        const ax = x + dir[0] * k;
+        const ay = y + dir[1] * k;
+        open = s.inside(ax, ay) && s.isWaterTile(ax, ay) && !s.plants.has(s.idx(ax, ay));
+      }
+      if (open) return { dock: [x, y], dir };
     }
     return null;
   }

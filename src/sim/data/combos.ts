@@ -72,5 +72,5 @@ export const RARE_POLLEN = {
 /** Seconds between pollen bubbles of a mature plant, and how long a bubble waits. */
 export const POLLEN_EVERY: [number, number] = [40, 75];
 /** At most this share of mature plants shows a bubble at the same time (never fewer than 3). */
-export const POLLEN_SHARE = 1 / 3;
+export const POLLEN_SHARE = 1 / 6;
 export const POLLEN_LIFETIME = 75;

@@ -218,7 +218,10 @@ function showWorld(
   hud.setSeed(code);
 }
 
+const returning = !!lastSeed();
 loadIsland(params.get('seed')?.toUpperCase() || lastSeed() || randomSeedCode(), true);
+// Only a first visit gets the big title; returning players go straight to their island.
+if (returning) hud.dismissHint();
 // Debug only: `?day=13&hour=21` jumps the clock (day 1-4 spring, 5-8 summer, 9-12 autumn, 13-16 winter).
 if (params.has('day') || params.has('hour')) {
   sim.tick = tickFor(Number(params.get('day')) || 1, (Number(params.get('hour')) || 9) / 24);

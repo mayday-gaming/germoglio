@@ -780,13 +780,14 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     if (typeof IntersectionObserver === 'undefined') return;
     const water = buttons.find((x) => x.hasAttribute('data-water'))!;
     const bar = water.parentElement!;
-    const cover = bar.getBoundingClientRect().right - water.getBoundingClientRect().left + 2;
+    const sep = bar.querySelector('.sep')!;
+    const cover = bar.getBoundingClientRect().right - sep.getBoundingClientRect().right;
     underObs = new IntersectionObserver(
       (entries) => {
         for (const e of entries)
-          (e.target as HTMLElement).classList.toggle('under', e.intersectionRatio < 0.9);
+          (e.target as HTMLElement).classList.toggle('under', e.intersectionRatio < 0.5);
       },
-      { root: bar, rootMargin: `20px -${Math.round(cover)}px 20px 0px`, threshold: [0, 0.9, 1] },
+      { root: bar, rootMargin: `20px -${Math.round(cover)}px 20px 0px`, threshold: [0, 0.5, 1] },
     );
     for (const b of buttons) if (b.dataset.seed) underObs.observe(b);
   };
