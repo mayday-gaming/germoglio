@@ -205,3 +205,41 @@ describe('new seeds and combinations', () => {
     expect(sim.stats.honey).toBe(1);
   });
 });
+
+describe('shovel', () => {
+  it('gives the seed back only before maturity, so digging makes nothing from nothing', () => {
+    const sim = new Sim(createWorld('K7Q2-9XMB'));
+    rich(sim);
+    const tiles = homeTiles(sim, ['grass', 'meadow'], false);
+    const [x, y] = tiles[0]!;
+    const [x2, y2] = tiles[1]!;
+    sim.plant(x, y, 'moss');
+    const before = sim.pouch.moss;
+    expect(sim.dig(x, y)).toEqual({ refund: 1, kind: 'moss' });
+    expect(sim.pouch.moss).toBe(before + 1);
+    expect(sim.plantAt(x, y)).toBeUndefined();
+    sim.plant(x2, y2, 'wood');
+    ripen(sim);
+    const wood = sim.pouch.wood;
+    expect(sim.dig(x2, y2)!.refund).toBe(0);
+    expect(sim.pouch.wood).toBe(wood);
+    expect(sim.dig(x2, y2)).toBeNull();
+  });
+
+  it('takes a stacked top off and leaves the base grown', () => {
+    const sim = new Sim(createWorld('K7Q2-9XMB'));
+    rich(sim);
+    const [x, y] = homeTiles(sim, ['grass', 'meadow'], false)[0]!;
+    sim.plant(x, y, 'stone');
+    ripen(sim);
+    sim.plant(x, y, 'wood');
+    expect(sim.plantAt(x, y)!.form).toBe('stonehouse');
+    const wood = sim.pouch.wood;
+    expect(sim.dig(x, y)).toEqual({ refund: 1, kind: 'wood' });
+    expect(sim.pouch.wood).toBe(wood + 1);
+    const p = sim.plantAt(x, y)!;
+    expect(p.kind).toBe('stone');
+    expect(p.form).toBeUndefined();
+    expect(p.stage).toBe(3);
+  });
+});

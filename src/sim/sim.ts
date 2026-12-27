@@ -83,6 +83,16 @@ export interface Link {
 export type SimEvent =
   | { type: 'planted'; gx: number; gy: number; kind: SeedKind }
   | { type: 'stacked'; gx: number; gy: number; kind: SeedKind; form: FormId }
+  /** Dug up with the shovel: `gone` is a copy of what was removed (whole plant or top floor). */
+  | {
+      type: 'dug';
+      gx: number;
+      gy: number;
+      kind: SeedKind;
+      refund: number;
+      gone: Plant;
+      whole: boolean;
+    }
   | { type: 'grew'; gx: number; gy: number; kind: SeedKind; stage: number }
   | { type: 'transformed'; gx: number; gy: number; kind: SeedKind; form: FormId | undefined }
   | { type: 'sown'; gx: number; gy: number; kind: SeedKind }
@@ -439,6 +449,51 @@ export class Sim {
     this.events.push({ type: 'planted', gx, gy, kind });
     this.stats.planted++;
     return 'ok';
+  }
+
+  /**
+   * Dig up what grows on a tile. A stacked top comes off first and the base
+   * stays as it was. The seed goes back to the pouch only if the plant had
+   * not matured yet (a mature plant already paid its seed back), so digging
+   * never makes seeds out of nothing. Self-sown plants give nothing.
+   */
+  dig(gx: number, gy: number): { refund: number; kind: SeedKind } | null {
+    if (!this.inside(gx, gy)) return null;
+    const k = this.idx(gx, gy);
+    const p = this.plants.get(k);
+    if (!p) return null;
+    const gone = structuredClone(p);
+    let refund: number;
+    let kind: SeedKind = p.kind;
+    let whole = true;
+    if (p.form === 'greenroof') {
+      // Moss on a roof never grows on its own: always give it back.
+      kind = 'moss';
+      refund = 1;
+      p.form = undefined;
+      whole = false;
+    } else if (p.base) {
+      const rule = STACKS.find((r) => r.base === p.base && r.form === p.form);
+      kind = rule?.top ?? p.kind;
+      refund = p.stage < MAX_STAGE && !SEEDS[kind].rare ? 1 : 0;
+      p.kind = p.base;
+      p.base = undefined;
+      p.form = undefined;
+      p.stage = MAX_STAGE;
+      p.progress = 0;
+      p.wilted = p.frozen = false;
+      p.dry = 0;
+      whole = false;
+    } else {
+      refund = p.gen === 0 && p.stage < MAX_STAGE ? 1 : 0;
+      this.plants.delete(k);
+    }
+    p.pollenTick = undefined;
+    this.pollen.delete(k);
+    this.pouch[kind] += refund;
+    this.dirty = true;
+    this.events.push({ type: 'dug', gx, gy, kind, refund, gone, whole });
+    return { refund, kind };
   }
 
   private addPlant(gx: number, gy: number, kind: SeedKind, gen: number) {
