@@ -34,7 +34,22 @@ interface Anim {
   plantT: number;
   /** Whether the seed fell from the pouch (player) or popped up by itself (sown). */
   fell: boolean;
+  /** Seconds since the plant was touched or watered: a springy wobble. */
+  bounce: number;
+  /** Strength of that wobble. */
+  bounceAmp: number;
+  /** Eased 0..1 for wilting and frost, so changes never snap. */
+  wiltK: number;
+  frostK: number;
 }
+
+/** A plant dug up with the shovel, sinking back into the earth. */
+interface Ghost {
+  p: Plant;
+  t: number;
+  whole: boolean;
+}
+const DIG_TIME = 0.55;
 
 interface Bubble {
   kind: SeedKind;
@@ -75,14 +90,16 @@ export interface Light {
 /** Draws plants, walls, canals and pollen with smooth transitions. */
 export class PlantLayer {
   private anims = new Map<number, Anim>();
+  private ghosts: Ghost[] = [];
   private bubbles = new Map<number, Bubble>();
   private lostBubbles: Bubble[] = [];
-  private f: FormCtx = defaultFormCtx();
+  readonly f: FormCtx = defaultFormCtx();
   /** Lights collected during the last draw. */
   lights: Light[] = [];
 
   reset() {
     this.anims.clear();
+    this.ghosts = [];
     this.bubbles.clear();
     this.lostBubbles = [];
   }
@@ -103,6 +120,10 @@ export class PlantLayer {
             t: 10,
             plantT: 0,
             fell: e.type === 'planted',
+            bounce: 10,
+            bounceAmp: 0,
+            wiltK: 0,
+            frostK: 0,
           });
           if (e.type === 'sown')
             particles.burst({
@@ -148,7 +169,50 @@ export class PlantLayer {
             spread: 18,
           });
           break;
+        case 'dug': {
+          this.ghosts.push({ p: e.gone, t: 0, whole: e.whole });
+          if (e.whole) this.anims.delete(k);
+          else this.poke(k, 0.7);
+          particles.burst({
+            x: c.x,
+            y: c.y - 2,
+            count: 16,
+            hue: 30,
+            sat: 34,
+            light: 42,
+            speed: 34,
+            up: 34,
+            gravity: 120,
+            life: 0.7,
+            size: 1.8,
+            spread: 14,
+            floor: c.y + 4,
+          });
+          break;
+        }
+        case 'revived':
+          this.poke(k, 1);
+          particles.burst({
+            x: c.x,
+            y: c.y - 10,
+            count: 10,
+            hue: 110,
+            sat: 55,
+            light: 62,
+            shape: 'leaf',
+            speed: 18,
+            up: 22,
+            life: 1,
+          });
+          break;
         case 'watered':
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++)
+              this.poke(
+                sim.idx(e.gx + dx, e.gy + dy),
+                dx === 0 && dy === 0 ? 0.8 : 0.4,
+                0.06 * (Math.abs(dx) + Math.abs(dy)),
+              );
           particles.burst({
             x: c.x,
             y: c.y - 46,
@@ -284,11 +348,29 @@ export class PlantLayer {
   }
 
   /** Every plant gets an animation entry, even ones loaded from a save. */
+  /** Wobble a plant (touch, water, revival). `delay` staggers neighbours like a wave. */
+  poke(k: number, amp = 1, delay = 0) {
+    const a = this.anims.get(k);
+    if (!a || a.plantT < 1.2) return;
+    a.bounce = -delay;
+    a.bounceAmp = amp;
+  }
+
   private animFor(sim: Sim, p: Plant): Anim {
     const k = sim.idx(p.gx, p.gy);
     let a = this.anims.get(k);
     if (!a) {
-      a = { last: snap(p), prev: null, t: 10, plantT: 10, fell: false };
+      a = {
+        last: snap(p),
+        prev: null,
+        t: 10,
+        plantT: 10,
+        fell: false,
+        bounce: 10,
+        bounceAmp: 0,
+        wiltK: p.wilted ? 1 : 0,
+        frostK: p.frozen ? 1 : 0,
+      };
       this.anims.set(k, a);
     }
     return a;
@@ -374,6 +456,14 @@ export class PlantLayer {
     for (const p of sim.plants.values()) items.push({ d: p.gx + p.gy, plant: p });
     for (const l of sim.links()) items.push({ d: (l.ax + l.ay + l.bx + l.by) / 2, link: l });
     for (const x of extras) items.push({ d: x.d, extra: x });
+    this.ghosts = this.ghosts.filter((g) => (g.t += dt) < DIG_TIME + 1.2);
+    for (const g of this.ghosts) {
+      const gc = this.center(island, g.p.gx, g.p.gy);
+      items.push({
+        d: g.p.gx + g.p.gy - 0.01,
+        extra: { d: 0, draw: (c) => this.drawGhost(c, g, gc) },
+      });
+    }
     items.sort(
       (a, b) => a.d - b.d || (a.plant?.gx ?? a.link?.ax ?? 0) - (b.plant?.gx ?? b.link?.ax ?? 0),
     );
@@ -437,6 +527,10 @@ export class PlantLayer {
     const a = this.animFor(sim, p);
     a.t += dt;
     a.plantT += dt;
+    a.bounce += dt;
+    const ease = 1 - Math.exp(-dt * 3);
+    a.wiltK += ((p.wilted ? 1 : 0) - a.wiltK) * ease;
+    a.frostK += ((p.frozen ? 1 : 0) - a.frostK) * ease;
 
     // Any change of shape (growth, stacking, combination) cross-fades.
     const now = snap(p);
@@ -497,14 +591,27 @@ export class PlantLayer {
     const sx = (1 + (1 - Math.min(1, rise)) * 0.35) * within;
     ctx.globalAlpha = Math.min(1, growK * 3);
     // Wilted plants droop and fade; frozen sprouts turn pale (where the browser supports filters).
-    const droop = p.wilted ? 0.92 : 1;
-    ctx.scale(sx, Math.max(0.001, sy * droop));
-    if (p.wilted) ctx.filter = 'saturate(0.25) sepia(0.4) brightness(0.92)';
-    else if (p.frozen) ctx.filter = 'saturate(0.35) brightness(1.1)';
+    const droop = 1 - 0.08 * a.wiltK;
+    // A springy squash-and-stretch after a touch or a drink.
+    let bx = 1;
+    let by = 1;
+    if (a.bounce >= 0 && a.bounce < 1.2 && motion > 0) {
+      const w = Math.sin(a.bounce * 15) * Math.exp(-a.bounce * 5) * a.bounceAmp;
+      by = 1 + 0.1 * w;
+      bx = 1 - 0.06 * w;
+    }
+    ctx.scale(sx * bx, Math.max(0.001, sy * droop * by));
+    const wk = a.wiltK;
+    const fk = a.frostK;
+    if (wk > 0.02)
+      ctx.filter = `saturate(${(1 - 0.75 * wk).toFixed(2)}) sepia(${(0.4 * wk).toFixed(2)}) brightness(${(1 - 0.08 * wk).toFixed(2)})`;
+    else if (fk > 0.02)
+      ctx.filter = `saturate(${(1 - 0.65 * fk).toFixed(2)}) brightness(${(1 + 0.1 * fk).toFixed(2)})`;
     formFor(p)(ctx, f);
     ctx.filter = 'none';
     ctx.restore();
-    if (p.wilted || p.frozen) this.drawTrouble(ctx, p, c.x, c.y, time, motion);
+    const trouble = Math.max(wk, fk);
+    if (trouble > 0.05) this.drawTrouble(ctx, p, c.x, c.y, time, motion, trouble);
     if (f.night > 0.02) this.collectLights(p, c.x, c.y);
 
     // Taller terrain in front must stay in front.
@@ -519,6 +626,37 @@ export class PlantLayer {
       }
   }
 
+  /** A dug-up plant sinks and fades; a small mound of fresh earth lingers. */
+  private drawGhost(ctx: CanvasRenderingContext2D, g: Ghost, c: { x: number; y: number }) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    const mound = Math.min(1, g.t / 0.2) * Math.max(0, 1 - Math.max(0, g.t - DIG_TIME) / 1.2);
+    if (g.whole && mound > 0.01) {
+      ctx.fillStyle = `rgba(110,80,50,${(0.45 * mound).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 11, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(140,105,70,${(0.5 * mound).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(-1, -0.5, 6, 2.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (g.whole && g.t < DIG_TIME) {
+      const k = g.t / DIG_TIME;
+      const e = k * k;
+      // Hop up a little, then sink into the ground.
+      const lift = Math.sin(Math.min(1, k * 3) * Math.PI) * 5 * (1 - k);
+      ctx.beginPath();
+      ctx.rect(-80, -200, 160, 204);
+      ctx.clip();
+      ctx.translate(0, 10 * e - lift);
+      ctx.globalAlpha = 1 - e;
+      ctx.scale(1 - 0.25 * e, 1 - 0.5 * e);
+      formFor(g.p)(ctx, this.f);
+    }
+    ctx.restore();
+  }
+
   /** A small sign over a plant in trouble: a thirsty drop, or a snowflake. */
   private drawTrouble(
     ctx: CanvasRenderingContext2D,
@@ -527,9 +665,16 @@ export class PlantLayer {
     y: number,
     time: number,
     motion: number,
+    k = 1,
   ) {
     const top = y - heightOf(p) - 12 + Math.sin(time * 2.2 + x) * 1.5 * motion;
     ctx.save();
+    // Pops in with a little overshoot and fades out as the plant recovers.
+    const s = easeOutBack(Math.min(1, k * 1.4));
+    ctx.globalAlpha = Math.min(1, k * 1.5);
+    ctx.translate(x, top);
+    ctx.scale(s, s);
+    ctx.translate(-x, -top);
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.beginPath();
     ctx.arc(x, top, 7, 0, Math.PI * 2);

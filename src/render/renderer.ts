@@ -1,6 +1,8 @@
 import { damp } from '../core/loop';
 import { Camera } from '../input/camera';
+import type { SeedKind } from '../sim/data/seeds';
 import type { Sim, SimEvent } from '../sim/sim';
+import { FORMS } from './forms';
 import { isWater, tileAt } from '../world/island';
 import { CHUNK, chunkKey, HOME, type World } from '../world/world';
 import { ChunkLayer } from './chunks';
@@ -76,7 +78,12 @@ export class Renderer {
     bad: 0,
     badTarget: 0,
     shake: 0,
+    /** Seed shown as a see-through sprout under the pointer, before planting. */
+    preview: null as SeedKind | null,
+    previewK: 0,
+    paint: 0,
   };
+  private painting = false;
   private ripples: Ripple[] = [];
   /** 0 → 1: moisture overlay visibility (shown while the watering can is in hand). */
   private moistureShown = 0;
@@ -233,7 +240,19 @@ export class Renderer {
     return b ? this.worldToScreen(b.x, b.y) : null;
   }
 
-  hover(p: Picked | null, tone: Tone = 'neutral') {
+  /** Wobble the plant on a tile. */
+  poke(p: Picked) {
+    this.plants.poke(this.sim.idx(p.gx, p.gy), 1);
+  }
+
+  /** While painting, the cursor glows brighter and no preview is shown. */
+  setPainting(on: boolean) {
+    this.painting = on;
+    if (on) this.hl.preview = null;
+  }
+
+  hover(p: Picked | null, tone: Tone = 'neutral', preview: SeedKind | null = null) {
+    this.hl.preview = tone === 'ok' && !this.painting ? preview : null;
     if (!p) {
       this.hl.targetAlpha = 0;
       return;
@@ -252,6 +271,8 @@ export class Renderer {
   /** Feedback for a touch: highlight, ripple, a little shake when it's not allowed. */
   tap(p: Picked, tone: Tone = 'neutral', hue = 50) {
     this.hover(p, tone);
+    this.hl.preview = null;
+    this.hl.previewK = 0;
     this.hl.linger = 1.4;
     const c = this.tileCenter(p);
     if (tone === 'bad') {
@@ -583,11 +604,14 @@ export class Renderer {
     hl.alpha += (hl.targetAlpha - hl.alpha) * damp(10, dt);
     hl.bad += (hl.badTarget - hl.bad) * damp(10, dt);
     hl.shake = Math.max(0, hl.shake - dt * 2.2);
+    hl.paint += ((this.painting ? 1 : 0) - hl.paint) * damp(8, dt);
+    hl.previewK += ((hl.preview ? 1 : 0) - hl.previewK) * damp(10, dt);
     if (hl.alpha < 0.01) return;
 
     const hw = TILE_W / 2;
     const hh = TILE_H / 2;
-    const pulse = 1 + Math.sin(this.time * 3) * 0.03 * this.motion;
+    const pulse =
+      1 + Math.sin(this.time * (3 + 5 * hl.paint)) * (0.03 + 0.04 * hl.paint) * this.motion;
     const shake = Math.sin(hl.shake * 28) * hl.shake * 4 * this.motion;
     const r = Math.round(255);
     const g = Math.round(255 - 70 * hl.bad);
@@ -595,7 +619,7 @@ export class Renderer {
     ctx.save();
     ctx.translate(hl.x + shake, hl.y);
     ctx.scale(pulse, pulse);
-    ctx.fillStyle = `rgba(${r},${g},${bl},${(0.16 * hl.alpha).toFixed(3)})`;
+    ctx.fillStyle = `rgba(${r},${g},${bl},${((0.16 + 0.14 * hl.paint) * hl.alpha).toFixed(3)})`;
     ctx.strokeStyle = `rgba(${r},${g},${bl},${(0.85 * hl.alpha).toFixed(3)})`;
     ctx.lineWidth = 1.6;
     ctx.lineJoin = 'round';
@@ -608,6 +632,19 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+    // Ghost sprout: what will grow here, breathing gently.
+    if (hl.preview && hl.previewK > 0.02) {
+      ctx.save();
+      ctx.translate(hl.x, hl.y - 2 - Math.sin(this.time * 2.4) * 1.5 * this.motion);
+      ctx.globalAlpha = 0.5 * hl.previewK * hl.alpha;
+      const s = 0.85 + 0.15 * hl.previewK;
+      ctx.scale(s, s);
+      FORMS[hl.preview][0]!(ctx, {
+        ...this.plants.f,
+        sway: Math.sin(this.time * 1.6) * this.motion,
+      });
+      ctx.restore();
+    }
   }
 
   private drawRipples(ctx: CanvasRenderingContext2D, dt: number) {
