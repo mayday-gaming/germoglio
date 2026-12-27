@@ -38,3 +38,20 @@ export function forgetWorld(seed: string) {
     // Nothing stored anyway.
   }
 }
+
+/** Small one-off flags (hints already shown). */
+export function loadFlag(name: string): boolean {
+  try {
+    return localStorage.getItem(`germoglio:flag:${name}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveFlag(name: string) {
+  try {
+    localStorage.setItem(`germoglio:flag:${name}`, '1');
+  } catch {
+    /* ignore */
+  }
+}

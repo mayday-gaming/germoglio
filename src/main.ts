@@ -4,7 +4,7 @@ import { randomSeedCode } from './core/rng';
 import { lang, t } from './i18n';
 import { attachInput } from './input/input';
 import { Renderer, type Picked, type Tone } from './render/renderer';
-import { forgetWorld, lastSeed, loadWorld, saveWorld } from './save/storage';
+import { forgetWorld, lastSeed, loadFlag, loadWorld, saveFlag, saveWorld } from './save/storage';
 import { loadSettings, saveSettings } from './settings';
 import { offerFile } from './ui/files';
 import type { SimSave } from './sim/sim';
@@ -288,10 +288,112 @@ function toneFor(p: Picked): Tone {
   const tool = hud.tool();
   if (!tool) return 'neutral';
   if (tool.type === 'water') return 'ok';
+  if (tool.type === 'dig') return sim.plants.has(sim.idx(p.gx, p.gy)) ? 'ok' : 'neutral';
   const r = sim.canPlant(p.gx, p.gy, tool.kind);
   if (r === 'ok' || r === 'stack') return 'ok';
   if (r === 'occupied') return 'neutral';
   return 'bad';
+}
+
+function showInspectAt(p: Picked) {
+  const info = inspectInfo(p);
+  if (info) {
+    inspected = p;
+    hud.showInspect(info, anchorOf(p));
+  } else hud.hideInspect();
+}
+
+/**
+ * Use the current tool on a tile. In a painted stroke the feedback is
+ * lighter: no inspect cards, and each message at most once per stroke.
+ */
+function act(p: Picked, stroke: Set<string> | null) {
+  const tool = hud.tool();
+  const occupied = sim.plants.has(sim.idx(p.gx, p.gy));
+  const say = (msg: string) => {
+    if (!msg) return;
+    if (stroke) {
+      if (stroke.has(msg)) return;
+      stroke.add(msg);
+    }
+    hud.toast(msg);
+  };
+
+  if (tool?.type === 'water') {
+    sim.water(p.gx, p.gy);
+    renderer.tap(p, 'ok', 200);
+    navigator.vibrate?.(6);
+    return;
+  }
+  if (tool?.type === 'dig') {
+    const plant = sim.plantAt(p.gx, p.gy);
+    if (!plant) {
+      if (!stroke) {
+        renderer.tap(p, 'neutral');
+        say(t.nothingToDig);
+      }
+      return;
+    }
+    hud.hideInspect();
+    const { refund, kind } = sim.dig(p.gx, p.gy)!;
+    renderer.tap(p, 'ok', 28);
+    audio.dug();
+    navigator.vibrate?.(10);
+    if (refund) {
+      const at = anchorOf(p);
+      requestAnimationFrame(() =>
+        hud.flyReward({ x: at.x, y: at.y - 20 }, kind, refund, { ...sim.pouch }),
+      );
+    } else say(t.dugNothing);
+    return;
+  }
+  const result = tool ? sim.canPlant(p.gx, p.gy, tool.kind) : 'occupied';
+  if (occupied && result === 'notReady') {
+    const base = sim.plantAt(p.gx, p.gy)!;
+    say(t.notReady(seedName(base.kind)));
+  }
+  if (!tool || (occupied && result !== 'stack')) {
+    if (stroke) return;
+    renderer.tap(p, 'neutral');
+    renderer.poke(p);
+    showInspectAt(p);
+    return;
+  }
+  hud.hideInspect();
+  const r = sim.plant(p.gx, p.gy, tool.kind);
+  if (r === 'ok') {
+    renderer.tap(p, 'ok', SEEDS[tool.kind].hue);
+    hud.setPouch(sim.pouch);
+    navigator.vibrate?.(10);
+  } else {
+    renderer.tap(p, 'bad');
+    if (!stroke || !stroke.has(r)) audio.denied();
+    stroke?.add(r);
+    say(plantMessage(r, seedName(tool.kind)));
+    if (!stroke) navigator.vibrate?.([8, 40, 8]);
+  }
+}
+
+// A painted stroke: every tile the finger crosses gets the tool once.
+let stroke: { done: Set<number>; said: Set<string>; last: { x: number; y: number } } | null = null;
+let paintHinted = loadFlag('paintHint');
+
+function paintAt(sx: number, sy: number) {
+  if (!stroke) return;
+  // Sample along the drag so fast strokes don't skip tiles.
+  const { x, y } = stroke.last;
+  const steps = Math.max(1, Math.ceil(Math.hypot(sx - x, sy - y) / 8));
+  for (let i = 1; i <= steps; i++) {
+    const p = renderer.pick(x + ((sx - x) * i) / steps, y + ((sy - y) * i) / steps);
+    if (!p) continue;
+    const k = sim.idx(p.gx, p.gy);
+    if (stroke.done.has(k)) continue;
+    stroke.done.add(k);
+    act(p, stroke.said);
+  }
+  stroke.last = { x: sx, y: sy };
+  const p = renderer.pick(sx, sy);
+  renderer.hover(p, p ? toneFor(p) : 'neutral');
 }
 
 attachInput(canvas, renderer.camera, {
@@ -308,59 +410,48 @@ attachInput(canvas, renderer.camera, {
       hud.hideInspect();
       return;
     }
-    const tool = hud.tool();
-    const occupied = sim.plants.has(sim.idx(p.gx, p.gy));
-
-    if (tool?.type === 'water') {
-      sim.water(p.gx, p.gy);
-      renderer.tap(p, 'ok', 200);
-      navigator.vibrate?.(6);
-      return;
+    act(p, null);
+    if (!paintHinted && hud.tool() && sim.stats.planted >= 6) {
+      paintHinted = true;
+      saveFlag('paintHint');
+      setTimeout(() => hud.caption(t.paintHint), 600);
     }
-    const result = tool ? sim.canPlant(p.gx, p.gy, tool.kind) : 'occupied';
-    if (occupied && result === 'notReady') {
-      const base = sim.plantAt(p.gx, p.gy)!;
-      hud.toast(t.notReady(seedName(base.kind)));
-    }
-    if (occupied && result !== 'stack') {
-      renderer.tap(p, 'neutral');
-      const info = inspectInfo(p);
-      if (info) {
-        inspected = p;
-        hud.showInspect(info, anchorOf(p));
-      }
-      return;
-    }
-    if (!tool) {
-      renderer.tap(p, 'neutral');
-      const info = inspectInfo(p);
-      if (info) {
-        inspected = p;
-        hud.showInspect(info, anchorOf(p));
-      } else hud.hideInspect();
-      return;
-    }
+  },
+  onHoldStart: (sx, sy) => {
+    if (!hud.tool()) return false;
+    stroke = { done: new Set(), said: new Set(), last: { x: sx, y: sy } };
     hud.hideInspect();
-    const r = sim.plant(p.gx, p.gy, tool.kind);
-    if (r === 'ok') {
-      renderer.tap(p, 'ok', SEEDS[tool.kind].hue);
-      hud.setPouch(sim.pouch);
-      navigator.vibrate?.(10);
-    } else {
-      renderer.tap(p, 'bad');
-      audio.denied();
-      hud.toast(plantMessage(r, seedName(tool.kind)));
-      navigator.vibrate?.([8, 40, 8]);
-    }
+    renderer.setPainting(true);
+    navigator.vibrate?.(15);
+    paintAt(sx, sy);
+    paintHinted = true;
+    saveFlag('paintHint');
+    return true;
+  },
+  onPaint: (sx, sy) => paintAt(sx, sy),
+  onPaintEnd: () => {
+    stroke = null;
+    renderer.setPainting(false);
   },
   onHover: (sx, sy) => {
     const p = renderer.pick(sx, sy);
-    renderer.hover(p, p ? toneFor(p) : 'neutral');
+    const tool = hud.tool();
+    const fresh =
+      p && tool?.type === 'seed' && !sim.plants.has(sim.idx(p.gx, p.gy)) ? tool.kind : null;
+    renderer.hover(p, p ? toneFor(p) : 'neutral', fresh);
   },
   onLeave: () => renderer.hover(null),
   onFirstInteraction: () => hud.dismissHint(),
   onKey: (k) => {
+    if ((document.activeElement as HTMLElement | null)?.tagName === 'INPUT') return;
     if (k === 'f') renderer.showFps = !renderer.showFps;
+    else if (k >= '1' && k <= '9') hud.selectTool(Number(k) - 1);
+    else if (k === 'q') hud.selectTool('water');
+    else if (k === 'e') hud.selectTool('dig');
+    else if (k === 'escape') {
+      hud.selectTool('none');
+      hud.hideInspect();
+    }
   },
 });
 

@@ -6,7 +6,14 @@ export interface InputHandlers {
   onLeave: () => void;
   onFirstInteraction: () => void;
   onKey: (key: string) => void;
+  /** Finger held still: return true to start painting with the current tool. */
+  onHoldStart: (sx: number, sy: number) => boolean;
+  onPaint: (sx: number, sy: number) => void;
+  onPaintEnd: () => void;
 }
+
+/** How long a finger must rest before a stroke starts painting. */
+const HOLD_MS = 320;
 
 interface P {
   x: number;
@@ -25,6 +32,12 @@ export function attachInput(el: HTMLElement, cam: Camera, h: InputHandlers) {
   let pinchMid = { x: 0, y: 0 };
   let history: { x: number; y: number; t: number }[] = [];
   let first = true;
+  let painting = false;
+  let holdTimer = 0;
+  const cancelHold = () => {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+  };
 
   const firstTouch = () => {
     if (first) {
@@ -57,7 +70,26 @@ export function attachInput(el: HTMLElement, cam: Camera, h: InputHandlers) {
       multi = false;
       cam.dragging = true;
       history = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
+      // Mouse: only the main button paints; right/middle drag always pans.
+      if (e.pointerType !== 'mouse' || e.button === 0) {
+        const id = e.pointerId;
+        cancelHold();
+        holdTimer = window.setTimeout(() => {
+          holdTimer = 0;
+          const p = pointers.get(id);
+          if (!p || moved || multi || pointers.size !== 1) return;
+          if (h.onHoldStart(p.x, p.y)) {
+            painting = true;
+            cam.dragging = false;
+          }
+        }, HOLD_MS);
+      }
     } else if (pointers.size === 2) {
+      cancelHold();
+      if (painting) {
+        painting = false;
+        h.onPaintEnd();
+      }
       multi = true;
       const p = pinchInfo();
       pinchDist = p.dist;
@@ -76,8 +108,15 @@ export function attachInput(el: HTMLElement, cam: Camera, h: InputHandlers) {
     p.x = e.clientX;
     p.y = e.clientY;
 
+    if (painting) {
+      h.onPaint(p.x, p.y);
+      return;
+    }
     if (pointers.size === 1 && !multi) {
-      if (!moved && Math.hypot(p.x - p.sx, p.y - p.sy) > 7) moved = true;
+      if (!moved && Math.hypot(p.x - p.sx, p.y - p.sy) > 7) {
+        moved = true;
+        cancelHold();
+      }
       if (moved) {
         cam.panBy(dx, dy);
         const now = performance.now();
@@ -98,6 +137,16 @@ export function attachInput(el: HTMLElement, cam: Camera, h: InputHandlers) {
     const p = pointers.get(e.pointerId);
     if (!p) return;
     pointers.delete(e.pointerId);
+    cancelHold();
+    if (painting) {
+      if (pointers.size === 0) {
+        painting = false;
+        cam.dragging = false;
+        h.onPaintEnd();
+        if (e.pointerType !== 'mouse') h.onLeave();
+      }
+      return;
+    }
     if (pointers.size === 0) {
       cam.dragging = false;
       const quick = performance.now() - p.t < 450;

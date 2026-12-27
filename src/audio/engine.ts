@@ -474,6 +474,39 @@ export class AudioEngine {
     );
   }
 
+  /** A soft scoop of earth: a short low-passed noise burst and a little thud. */
+  dug() {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (!this.dirt) {
+      const len = Math.floor(ctx.sampleRate * 0.25);
+      this.dirt = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = this.dirt.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = this.dirt;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1400, t);
+    lp.frequency.exponentialRampToValueAtTime(300, t + 0.2);
+    const g = ctx.createGain();
+    g.gain.value = 0.22;
+    src.connect(lp).connect(g).connect(this.sfxBus);
+    src.start(t);
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(120, t + 0.05);
+    o.frequency.exponentialRampToValueAtTime(60, t + 0.18);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.14, t + 0.05);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    o.connect(og).connect(this.sfxBus);
+    o.start(t + 0.05);
+    o.stop(t + 0.25);
+  }
+  private dirt: AudioBuffer | null = null;
+
   denied() {
     const ctx = this.ready();
     if (!ctx) return;
