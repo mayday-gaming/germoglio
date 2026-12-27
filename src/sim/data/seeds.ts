@@ -11,7 +11,8 @@ export type SeedKind =
   | 'lighthouse'
   | 'tree'
   | 'flowers'
-  | 'hive';
+  | 'hive'
+  | 'bramble';
 
 export interface SeedDef {
   kind: SeedKind;
@@ -37,6 +38,8 @@ export interface SeedDef {
   rare?: boolean;
   /** Grows mostly in daylight (glass charges up in the sun). */
   dayGrower?: boolean;
+  /** Wild growth (brambles): never in the pouch, no pollen, no thirst. */
+  wild?: boolean;
 }
 
 const LAND: TerrainKind[] = ['sand', 'grass', 'meadow', 'rock', 'snow'];
@@ -160,6 +163,17 @@ export const SEEDS: Record<SeedKind, SeedDef> = {
     hue: 42,
     reward: 0,
   },
+  bramble: {
+    kind: 'bramble',
+    name: 'Rovo',
+    stages: ['Rovo appena spuntato', 'Rovo', 'Groviglio di rovi', 'Roveto con le more'],
+    stageTime: 35,
+    thirst: 0,
+    soil: ['sand', 'grass', 'meadow', 'rock'],
+    hue: 290,
+    reward: 0,
+    wild: true,
+  },
 };
 
 /** Seeds that a village level unlocks, with how many come as a gift. */
@@ -195,5 +209,6 @@ export const STARTING_POUCH: Record<SeedKind, number> = {
   tree: 0,
   flowers: 0,
   hive: 0,
+  bramble: 0,
 };
 export const MAX_STAGE = 3;

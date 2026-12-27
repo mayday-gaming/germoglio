@@ -1,13 +1,14 @@
 import { damp } from '../core/loop';
 import { Camera } from '../input/camera';
 import type { SeedKind } from '../sim/data/seeds';
+import type { District } from '../sim/neighbourhood';
 import type { Sim, SimEvent } from '../sim/sim';
 import { FORMS } from './forms';
 import { isWater, tileAt } from '../world/island';
 import { CHUNK, chunkKey, HOME, type World } from '../world/world';
 import { ChunkLayer } from './chunks';
 import { windAt } from './fx';
-import { isoX, isoY, TILE_H, TILE_W, toGrid } from './iso';
+import { isoX, isoY, LEVEL_H, TILE_H, TILE_W, toGrid } from './iso';
 import { SEA_BOTTOM, SEA_TOP } from './palette';
 import { Atmosphere, type AtmosState } from './atmosphere';
 import { HappeningLayer } from './happenings';
@@ -414,8 +415,24 @@ export class Renderer {
     this.fauna.update(this.sim, dt, atmos.night);
     people.push(...this.fauna.drawables(this.sim, time, atmos.night, m, atmos.snow));
     this.plants.draw(ctx, this.sim, dt, time, view, m, atmos, people);
+    for (const h of this.plants.hearts.splice(0))
+      this.particles.burst({
+        x: h.x,
+        y: h.y,
+        count: 1,
+        hue: 350,
+        sat: 75,
+        light: 72,
+        shape: 'heart',
+        speed: 3,
+        up: 18,
+        gravity: -4,
+        life: 2.2,
+        size: 2,
+      });
     this.drawRipples(ctx, dt);
     this.particles.draw(ctx, dt);
+    this.drawDistricts(ctx, dt);
     ctx.restore();
 
     this.chunks.drawClouds(ctx, view, 1 + atmos.overcast * 2.5);
@@ -645,6 +662,45 @@ export class Renderer {
       });
       ctx.restore();
     }
+  }
+
+  /** Names of districts float over them when the view is wide enough to see the town. */
+  labelOf: ((d: District) => string) | null = null;
+  private labelK = 0;
+  private drawDistricts(ctx: CanvasRenderingContext2D, dt: number) {
+    const ds = this.sim.hood.districts;
+    const zoom = this.camera.zoom;
+    const want = ds.length && this.labelOf ? Math.max(0, Math.min(1, (1.5 - zoom) / 0.5)) : 0;
+    this.labelK += (want - this.labelK) * damp(6, dt);
+    if (this.labelK < 0.02 || !this.labelOf) return;
+    const px = 1 / zoom;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const d of ds) {
+      const tile = tileAt(this.sim.island, Math.round(d.cx), Math.round(d.cy));
+      const x = isoX(d.cx, d.cy);
+      const y = isoY(d.cx, d.cy) - (tile?.level ?? 0) * LEVEL_H - 46;
+      const name = this.labelOf(d);
+      ctx.font = `600 ${13 * px}px ui-rounded, system-ui, sans-serif`;
+      const w = ctx.measureText(name).width + 40 * px;
+      const h = 22 * px;
+      ctx.globalAlpha = this.labelK * 0.92;
+      ctx.fillStyle = 'rgba(255,253,246,0.9)';
+      ctx.shadowColor = 'rgba(30,50,60,0.18)';
+      ctx.shadowBlur = 10 * px * this.dpr;
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'hsl(200,25%,24%)';
+      ctx.fillText(name, x - 8 * px, y + 0.5 * px);
+      // Level as small stars-dots on the right.
+      ctx.fillStyle = 'hsl(42,90%,52%)';
+      ctx.font = `700 ${11 * px}px ui-rounded, system-ui, sans-serif`;
+      ctx.fillText(`★${d.level}`, x + w / 2 - 13 * px, y + 0.5 * px);
+    }
+    ctx.restore();
   }
 
   private drawRipples(ctx: CanvasRenderingContext2D, dt: number) {

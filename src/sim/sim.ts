@@ -17,6 +17,7 @@ import {
 import { revealThreshold, VITALITY } from './data/progress';
 import { Director, type DirectorState, type Happening, type Wish } from './events/director';
 import { Village, type Quest, type VillageState } from './village/village';
+import { HAPPY_POLLEN, Neighbourhood, type DistrictName, type HoodState } from './neighbourhood';
 import {
   FORM_NAMES,
   POLLEN_EVERY,
@@ -63,6 +64,8 @@ export interface Stats {
   watered: number;
   /** Pollen gathered near a beehive. */
   honey: number;
+  /** Brambles dug up. */
+  brambles: number;
 }
 
 export interface Pollen {
@@ -121,7 +124,10 @@ export type SimEvent =
       changed: number[];
       gift: Partial<Record<SeedKind, number>>;
     }
-  | { type: 'watered'; gx: number; gy: number };
+  | { type: 'watered'; gx: number; gy: number }
+  | { type: 'happy'; gx: number; gy: number }
+  | { type: 'district'; id: number; name: DistrictName; level: number; first: boolean }
+  | { type: 'bramble'; gx: number; gy: number; first: boolean };
 
 export type PlantResult = 'ok' | 'stack' | 'occupied' | 'water' | 'soil' | 'empty' | 'notReady';
 
@@ -149,6 +155,7 @@ export interface SimSave {
   savedAt?: number;
   /** Quests, level and achievements, and running totals (absent in older saves). */
   village?: VillageState;
+  hood?: HoodState;
   stats?: Stats;
 }
 
@@ -194,6 +201,11 @@ const FROST_TENDER = new Set<SeedKind>([
 ]);
 /** Flower beds nearby make pollen come this much sooner. */
 const FLOWER_POLLEN = 0.6;
+/** Brambles: from which village level, chance per second to sprout, seconds to creep, slowdown. */
+const BRAMBLE_LEVEL = 3;
+const BRAMBLE_CHANCE = 1 / 150;
+const BRAMBLE_CREEP = 120;
+const BRAMBLE_SLOW = 0.6;
 /** Beehives double the pollen gathered within this many tiles. */
 const HIVE_RADIUS = 2;
 const REVEAL_GAP = 30; // seconds between two new lands, at least
@@ -257,7 +269,17 @@ export class Sim {
   /** Quests, stars, level and achievements. */
   village: Village;
   /** Running totals, for quests and achievements. */
-  stats: Stats = { planted: 0, pollen: 0, wishes: 0, matured: 0, watered: 0, honey: 0 };
+  stats: Stats = {
+    planted: 0,
+    pollen: 0,
+    wishes: 0,
+    matured: 0,
+    watered: 0,
+    honey: 0,
+    brambles: 0,
+  };
+  /** Houses, their wishes and districts. */
+  hood: Neighbourhood;
   /** Persistent scratch buffer for moisture sources (no per-tick allocation). */
   private source: Float32Array;
 
@@ -274,6 +296,7 @@ export class Sim {
     this.clock = clockAt(0, this.seed);
     this.director = new Director(this);
     this.village = new Village(this);
+    this.hood = new Neighbourhood(this);
   }
 
   idx(gx: number, gy: number) {
@@ -484,6 +507,12 @@ export class Sim {
       p.wilted = p.frozen = false;
       p.dry = 0;
       whole = false;
+    } else if (p.kind === 'bramble') {
+      // Brambles can hide berries, and berries hide a seed.
+      this.stats.brambles++;
+      refund = p.stage >= 2 && this.rand() < 0.6 ? 1 : 0;
+      kind = BASE_SEEDS[Math.floor(this.rand() * BASE_SEEDS.length)]!;
+      this.plants.delete(k);
     } else {
       refund = p.gen === 0 && p.stage < MAX_STAGE ? 1 : 0;
       this.plants.delete(k);
@@ -548,6 +577,8 @@ export class Sim {
     if (p.wilted || p.frozen) return 0;
     const def = SEEDS[p.kind];
     let f = SEASON_GROWTH[this.clock.season];
+    if (!def.wild && this.neighbours(p).some((n) => n.kind === 'bramble' && n.stage >= 2))
+      f *= BRAMBLE_SLOW;
     if (def.dayGrower) f *= 0.2 + 0.8 * this.clock.daylight;
     if (def.thirst <= 0 || p.form === 'bridge') return f;
     const m = this.moisture[this.idx(p.gx, p.gy)]!;
@@ -600,6 +631,8 @@ export class Sim {
     if (this.dirty) this.refreshForms();
     if (Math.floor(prevTick / TICKS_PER_SECOND) !== Math.floor(this.tick / TICKS_PER_SECOND)) {
       this.updateHardship();
+      this.updateBrambles();
+      this.hood.update();
       this.checkReveal();
       this.director.update();
       this.village.update();
@@ -660,6 +693,63 @@ export class Sim {
     this.events.push({ type: 'sown', gx, gy, kind: p.kind });
   }
 
+  // ---------- Brambles ----------
+
+  private brambleCount() {
+    let n = 0;
+    for (const p of this.plants.values()) if (p.kind === 'bramble') n++;
+    return n;
+  }
+
+  /**
+   * From village level 3, brambles sometimes sprout near the garden and,
+   * once grown, creep onto free tiles. They slow neighbours and bother houses
+   * until dug up. Never more than a handful, so it stays a chore, not a war.
+   */
+  private updateBrambles() {
+    if (this.village.level < BRAMBLE_LEVEL) return;
+    const count = this.brambleCount();
+    const planted = this.plants.size - count;
+    const cap = Math.max(2, Math.floor(planted / 18));
+    const keys = [...this.plants.keys()].sort((a, b) => a - b);
+    if (count < cap && this.rand() < BRAMBLE_CHANCE && planted > 8) {
+      const host = this.plants.get(keys[Math.floor(this.rand() * keys.length)]!)!;
+      for (let tries = 0; tries < 8; tries++) {
+        const gx = host.gx + Math.floor(this.rand() * 7) - 3;
+        const gy = host.gy + Math.floor(this.rand() * 7) - 3;
+        if (this.sproutWild(gx, gy, 0)) {
+          this.events.push({
+            type: 'bramble',
+            gx,
+            gy,
+            first: this.stats.brambles === 0 && count === 0,
+          });
+          break;
+        }
+      }
+    }
+    if (count >= cap * 2) return;
+    for (const k of keys) {
+      const p = this.plants.get(k)!;
+      if (p.kind !== 'bramble' || p.stage < MAX_STAGE || p.gen >= 4) continue;
+      if (this.rand() > 1 / BRAMBLE_CREEP) continue;
+      const [dx, dy] = DIRS[Math.floor(this.rand() * 4)]!;
+      if (this.sproutWild(p.gx + dx, p.gy + dy, p.gen + 1)) break;
+    }
+  }
+
+  private sproutWild(gx: number, gy: number, gen: number) {
+    if (!this.inside(gx, gy)) return false;
+    const i = this.idx(gx, gy);
+    const tile = this.island.tiles[i]!;
+    if (this.plants.has(i) || !SEEDS.bramble.soil.includes(tile.kind)) return false;
+    if (!this.island.revealed.has(chunkKey(Math.floor(gx / CHUNK), Math.floor(gy / CHUNK))))
+      return false;
+    this.addPlant(gx, gy, 'bramble', gen);
+    this.events.push({ type: 'sown', gx, gy, kind: 'bramble' });
+    return true;
+  }
+
   // ---------- Pollen ----------
 
   private nextPollenTick(p?: Plant) {
@@ -668,12 +758,13 @@ export class Sim {
       p &&
       p.kind !== 'flowers' &&
       this.neighbours(p).some((n) => n.kind === 'flowers' && n.stage >= 2);
-    const k = near ? FLOWER_POLLEN : 1;
+    const happy = p && this.hood?.houses.get(this.idx(p.gx, p.gy))?.happy;
+    const k = (near ? FLOWER_POLLEN : 1) * (happy ? HAPPY_POLLEN : 1);
     return this.tick + Math.round((a + (b - a) * this.rand()) * k * TICKS_PER_SECOND);
   }
 
   private tickPollen(p: Plant, k: number) {
-    if (p.gen > 0 || p.wilted) return; // self-sown moss stays quiet, or meadows would flood the pouch
+    if (p.gen > 0 || p.wilted || SEEDS[p.kind].wild) return; // self-sown moss stays quiet, or meadows would flood the pouch
     if (p.pollenTick === undefined) {
       // First bubble comes a bit sooner, so maturing feels rewarding.
       p.pollenTick = this.tick + Math.round((8 + this.rand() * 22) * TICKS_PER_SECOND);
@@ -873,6 +964,7 @@ export class Sim {
   vitality() {
     let v = 0;
     for (const p of this.plants.values()) {
+      if (SEEDS[p.kind].wild) continue;
       v += VITALITY.stage[p.stage]!;
       if (p.form && p.stage >= 2) v += VITALITY.form;
       if (SEEDS[p.kind].rare && p.stage === MAX_STAGE) v += VITALITY.rare;
@@ -994,6 +1086,7 @@ export class Sim {
       reveals: this.reveals.map((r) => ({ ...r })),
       director: this.director.save(),
       village: this.village.save(),
+      hood: this.hood.save(),
       stats: { ...this.stats },
       savedAt: Date.now(),
     };
@@ -1032,9 +1125,10 @@ export class Sim {
     }
     // Anything already in the pouch or in the ground has obviously been found.
     for (const [k, n] of Object.entries(this.pouch)) if (n > 0) this.discovered.add(k as SeedKind);
-    for (const p of this.plants.values()) this.discovered.add(p.kind);
+    for (const p of this.plants.values()) if (!SEEDS[p.kind].wild) this.discovered.add(p.kind);
     if (raw.v === 3 && raw.director) this.director.load(raw.director);
     if (raw.v === 3 && raw.village) this.village.load(raw.village);
+    if (raw.v === 3) this.hood.load(raw.hood);
     if (raw.v === 3 && raw.stats) this.stats = { ...this.stats, ...raw.stats };
     this.dirty = true;
     this.refreshForms();

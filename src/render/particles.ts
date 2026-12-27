@@ -1,5 +1,5 @@
 /** Small pooled particle system: leaves, dust, droplets, glints. No allocations per frame. */
-export type Shape = 'dot' | 'leaf' | 'drop';
+export type Shape = 'dot' | 'leaf' | 'drop' | 'heart';
 
 interface Particle {
   alive: boolean;
@@ -116,6 +116,27 @@ export class Particles {
         ctx.ellipse(0, 0, p.size * 1.8, p.size * 0.8, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+      } else if (p.shape === 'heart') {
+        const r = p.size;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y + r * 1.2);
+        ctx.bezierCurveTo(
+          p.x - r * 2,
+          p.y - r * 0.2,
+          p.x - r * 0.9,
+          p.y - r * 1.6,
+          p.x,
+          p.y - r * 0.5,
+        );
+        ctx.bezierCurveTo(
+          p.x + r * 0.9,
+          p.y - r * 1.6,
+          p.x + r * 2,
+          p.y - r * 0.2,
+          p.x,
+          p.y + r * 1.2,
+        );
+        ctx.fill();
       } else if (p.shape === 'drop') {
         ctx.beginPath();
         ctx.ellipse(p.x, p.y, p.size * 0.7, p.size * 1.3, 0, 0, Math.PI * 2);

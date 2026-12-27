@@ -120,6 +120,8 @@ export class Village {
       const done = this.matching(g).filter((k) => !base.has(k)).length;
       return [Math.min(done, g.count), g.count];
     }
+    if (g.type === 'happy') return [Math.min(this.sim.hood.happyCount(), g.count), g.count];
+    if (g.type === 'district') return [Math.min(this.sim.hood.topDistrict(), g.level), g.level];
     if (g.type === 'vitality')
       return [Math.min(Math.floor(this.sim.vitality()), g.target), g.target];
     const done = this.counter(g) - (q.baselineValue ?? 0);
@@ -315,6 +317,11 @@ export class Village {
       meadow: () => count((p) => p.kind === 'flowers' && p.stage === MAX_STAGE) >= 12,
       hive: () => plants.some((p) => p.kind === 'hive' && p.stage >= 2),
       honey: () => s.stats.honey >= 30,
+      happyHome: () => s.hood.happyCount() >= 1,
+      happyTen: () => s.hood.happyCount() >= 10,
+      district: () => s.hood.districts.length > 0,
+      districtTop: () => s.hood.topDistrict() >= 5,
+      gardener: () => s.stats.brambles >= 20,
       level5: () => this.level >= 5,
       level10: () => this.level >= 10,
     };

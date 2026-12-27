@@ -13,7 +13,9 @@ export type Tier = 1 | 2 | 3;
 export type Goal =
   | { type: 'grow'; seed: SeedKind; stage: number; count: number; biome?: Biome }
   | { type: 'form'; form: FormId; count: number }
-  | { type: 'stat'; stat: 'pollen' | 'wishes' | 'planted' | 'watered'; count: number }
+  | { type: 'stat'; stat: 'pollen' | 'wishes' | 'planted' | 'watered' | 'brambles'; count: number }
+  | { type: 'happy'; count: number }
+  | { type: 'district'; level: number }
   | { type: 'lands'; count: number }
   | { type: 'events'; count: number }
   | { type: 'vitality'; target: number };
@@ -140,6 +142,21 @@ export const QUESTS: QuestTemplate[] = [
       const rare = (['mill', 'bell', 'lighthouse'] as const).filter((k) => c.discovered.has(k));
       return rare.length ? { type: 'grow', seed: c.pick(rare), stage: 3, count: 1 } : null;
     },
+  },
+  {
+    id: 'happy',
+    minLevel: 2,
+    goal: (t) => ({ type: 'happy', count: by(t, [2, 4, 8]) }),
+  },
+  {
+    id: 'district',
+    minLevel: 3,
+    goal: (t) => ({ type: 'district', level: by(t, [2, 3, 4]) }),
+  },
+  {
+    id: 'brambles',
+    minLevel: 4,
+    goal: (t) => ({ type: 'stat', stat: 'brambles', count: by(t, [2, 4, 6]) }),
   },
   {
     id: 'trees',
@@ -424,6 +441,36 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     stars: 3,
     it: ['Dolce raccolto', 'Raccogli 30 pollini vicino agli alveari'],
     en: ['Sweet harvest', 'Gather 30 pollen near the beehives'],
+  },
+  {
+    id: 'happyHome',
+    stars: 1,
+    it: ['Casa dolce casa', 'Rendi felice una casa'],
+    en: ['Home sweet home', 'Make a house happy'],
+  },
+  {
+    id: 'happyTen',
+    stars: 3,
+    it: ['Tutti contenti', 'Tieni felici 10 case insieme'],
+    en: ['Everyone’s content', 'Keep 10 houses happy at once'],
+  },
+  {
+    id: 'district',
+    stars: 2,
+    it: ['Un nome sulla mappa', 'Fai nascere un quartiere'],
+    en: ['A name on the map', 'Found a district'],
+  },
+  {
+    id: 'districtTop',
+    stars: 4,
+    it: ['Il cuore del paese', 'Porta un quartiere al livello 5'],
+    en: ['Heart of the town', 'Bring a district to level 5'],
+  },
+  {
+    id: 'gardener',
+    stars: 2,
+    it: ['Giardiniere', 'Togli 20 rovi'],
+    en: ['Gardener', 'Dig up 20 brambles'],
   },
   {
     id: 'level10',

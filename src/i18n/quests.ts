@@ -97,6 +97,7 @@ export function questText(g: Goal): string {
       if (g.stat === 'pollen') return it ? `Raccogli ${c} pollini` : `Collect ${c} pollen`;
       if (g.stat === 'watered') return it ? `Annaffia ${c} volte` : `Water ${c} times`;
       if (g.stat === 'planted') return it ? `Pianta ${c} semi` : `Plant ${c} seeds`;
+      if (g.stat === 'brambles') return it ? `Togli ${c} rovi` : `Dig up ${c} brambles`;
       return it
         ? c === 1
           ? 'Esaudisci un desiderio'
@@ -109,6 +110,18 @@ export function questText(g: Goal): string {
       return it ? 'Fai diradare la nebbia su una nuova terra' : 'Lift the fog over a new land';
     case 'events':
       return it ? `Assisti a ${g.count} eventi` : `Witness ${g.count} events`;
+    case 'happy':
+      return it
+        ? g.count === 1
+          ? 'Rendi felice una casa'
+          : `Rendi felici ${g.count} case insieme`
+        : g.count === 1
+          ? 'Make a house happy'
+          : `Keep ${g.count} houses happy at once`;
+    case 'district':
+      return it
+        ? `Porta un quartiere al livello ${g.level}`
+        : `Bring a district to level ${g.level}`;
     case 'vitality':
       return it ? `Porta la vita del villaggio a ${g.target}` : `Bring village life to ${g.target}`;
   }

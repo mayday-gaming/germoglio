@@ -831,6 +831,70 @@ const hive: Form[] = [
   },
 ];
 
+// ---------- Brambles ----------
+
+/** Thorny arching canes; white flowers in spring, blackberries when ripe. */
+function brambles(
+  ctx: CanvasRenderingContext2D,
+  f: FormCtx,
+  n: number,
+  size: number,
+  berries: boolean,
+) {
+  const winter = f.season === 'winter';
+  ellipse(ctx, 0, 1, size * 1.1, size * 0.5, 'rgba(40,30,40,0.16)');
+  ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + f.variant;
+    const ex = Math.cos(a) * size;
+    const ey = Math.sin(a) * size * 0.5;
+    const h = size * (0.7 + ((i * 7) % 5) / 10);
+    const sw = f.sway * (1 + (i % 2));
+    ctx.strokeStyle = winter ? hsl(320, 14, 38) : hsl(i % 2 ? 300 : 110, i % 2 ? 22 : 30, 32);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(ex * 0.2, ey * 0.2);
+    ctx.quadraticCurveTo(ex * 0.5 + sw, ey * 0.5 - h, ex + sw, ey - h * 0.25);
+    ctx.stroke();
+    // Thorns.
+    ctx.lineWidth = 0.7;
+    for (let k = 1; k <= 3; k++) {
+      const u = k / 4;
+      const px = ex * (0.2 + 0.8 * u) + sw * u;
+      const py = ey * (0.2 + 0.8 * u) - h * Math.sin(u * Math.PI) * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + 1.4, py - 1.6);
+      ctx.stroke();
+    }
+    if (!winter) {
+      circle(ctx, ex * 0.6 + sw, ey * 0.6 - h * 0.6, 2.2, hsl(115, 32, 34));
+      circle(ctx, ex * 0.85 + sw, ey * 0.85 - h * 0.4, 1.8, hsl(112, 30, 30));
+    }
+    if (berries && !winter) {
+      const c = f.season === 'spring';
+      circle(ctx, ex + sw, ey - h * 0.28, 1.5, c ? hsl(0, 0, 97) : hsl(275, 40, 22));
+      circle(ctx, ex * 0.7 + sw, ey * 0.7 - h * 0.55, 1.3, c ? hsl(0, 0, 97) : hsl(340, 50, 34));
+    }
+  }
+  if (f.snow > 0.05)
+    ellipse(
+      ctx,
+      0,
+      -size * 0.55,
+      size * 0.7,
+      size * 0.25,
+      `rgba(250,252,255,${(0.8 * f.snow).toFixed(3)})`,
+    );
+}
+
+const bramble: Form[] = [
+  (ctx, f) => brambles(ctx, f, 2, 5, false),
+  (ctx, f) => brambles(ctx, f, 4, 8, false),
+  (ctx, f) => brambles(ctx, f, 6, 11, false),
+  (ctx, f) => brambles(ctx, f, 8, 13, true),
+];
+
 export const FORMS: Record<SeedKind, Form[]> = {
   stone,
   wood,
@@ -843,6 +907,7 @@ export const FORMS: Record<SeedKind, Form[]> = {
   tree,
   flowers,
   hive,
+  bramble,
 };
 
 /** Rough height of each form, used for occlusion and particle origins. */
@@ -858,4 +923,5 @@ export const FORM_HEIGHT: Record<SeedKind, number[]> = {
   tree: [12, 14, 24, 36],
   flowers: [12, 6, 8, 10],
   hive: [12, 10, 22, 28],
+  bramble: [6, 9, 12, 14],
 };

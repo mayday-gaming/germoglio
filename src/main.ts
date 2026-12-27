@@ -4,6 +4,8 @@ import { randomSeedCode } from './core/rng';
 import { lang, t } from './i18n';
 import { attachInput } from './input/input';
 import { Renderer, type Picked, type Tone } from './render/renderer';
+import { districtName, hoodText } from './i18n/hood';
+import { NEED_ORDER } from './sim/neighbourhood';
 import { forgetWorld, lastSeed, loadFlag, loadWorld, saveFlag, saveWorld } from './save/storage';
 import { loadSettings, saveSettings } from './settings';
 import { offerFile } from './ui/files';
@@ -21,6 +23,7 @@ import { createWorld } from './world/world';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new Renderer(canvas);
+renderer.labelOf = (d) => districtName(d.name);
 
 const params = new URLSearchParams(location.search);
 let settings = loadSettings();
@@ -238,8 +241,14 @@ function inspectInfo(p: Picked): Inspect | null {
           : t.growing;
   const sub = [seedName(plant.kind)];
   if (plant.base) sub.push(t.on(seedName(plant.base)));
-  if (plant.gen > 0) sub.push(t.selfSown);
+  if (plant.gen > 0 && plant.kind !== 'bramble') sub.push(t.selfSown);
   const pollen = sim.pollen.has(sim.idx(p.gx, p.gy));
+  const house = sim.hood.houses.get(sim.idx(p.gx, p.gy));
+  const district =
+    house?.district !== undefined
+      ? sim.hood.districts.find((d) => d.id === house.district)
+      : undefined;
+  if (district) sub.push(hoodText.district(districtName(district.name), district.level));
   return {
     title: plantTitle(plant),
     subtitle: sub.join(' · '),
@@ -249,9 +258,13 @@ function inspectInfo(p: Picked): Inspect | null {
       ? t.wiltedStatus
       : plant.frozen
         ? t.frozenStatus
-        : pollen
-          ? t.hasPollen
-          : status,
+        : house && !pollen
+          ? house.happy
+            ? hoodText.happy()
+            : hoodText.wants(NEED_ORDER.filter((n) => house.missing.includes(n)))
+          : pollen
+            ? t.hasPollen
+            : status,
     hue: def.hue,
   };
 }
@@ -344,7 +357,7 @@ function act(p: Picked, stroke: Set<string> | null) {
       requestAnimationFrame(() =>
         hud.flyReward({ x: at.x, y: at.y - 20 }, kind, refund, { ...sim.pouch }),
       );
-    } else say(t.dugNothing);
+    } else if (plant.kind !== 'bramble') say(t.dugNothing);
     return;
   }
   const result = tool ? sim.canPlant(p.gx, p.gy, tool.kind) : 'occupied';
@@ -500,6 +513,21 @@ startLoop({
           audio.happening('legendary');
           const unlocked = Object.keys(e.gift).find((k) => t.unlock[k]);
           if (unlocked) setTimeout(() => hud.caption(t.unlock[unlocked]!), 4500);
+        } else if (e.type === 'district') {
+          const name = districtName(e.name);
+          if (e.first) hud.announce(hoodText.founded(name), hoodText.districtSub());
+          else hud.caption(hoodText.grown(name, e.level));
+          audio.happening(e.first ? 'rare' : 'common');
+        } else if (e.type === 'happy') {
+          if (!loadFlag('firstHappy')) {
+            saveFlag('firstHappy');
+            hud.caption(hoodText.firstHappy());
+          }
+        } else if (e.type === 'bramble') {
+          if (e.first && !loadFlag('firstBramble')) {
+            saveFlag('firstBramble');
+            hud.caption(hoodText.firstBramble());
+          }
         } else if (e.type === 'achievement') {
           hud.caption(t.achievement(achievementText(e.id)[0]!));
           audio.collected();

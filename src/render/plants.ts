@@ -1,4 +1,5 @@
 import { MAX_STAGE, SEEDS, type SeedKind } from '../sim/data/seeds';
+import { NEED_ORDER, type Need } from '../sim/neighbourhood';
 import type { Plant, Sim, SimEvent } from '../sim/sim';
 import { isWater, tileAt, type Island } from '../world/island';
 import { defaultFormCtx, type Form, type FormCtx } from './forms';
@@ -41,6 +42,9 @@ interface Anim {
   /** Eased 0..1 for wilting and frost, so changes never snap. */
   wiltK: number;
   frostK: number;
+  /** Eased 0..1 for a house's wish bubble, and which wish it shows. */
+  needK: number;
+  need: Need | null;
 }
 
 /** A plant dug up with the shovel, sinking back into the earth. */
@@ -124,6 +128,8 @@ export class PlantLayer {
             bounceAmp: 0,
             wiltK: 0,
             frostK: 0,
+            needK: 0,
+            need: null,
           });
           if (e.type === 'sown')
             particles.burst({
@@ -190,6 +196,23 @@ export class PlantLayer {
           });
           break;
         }
+        case 'happy':
+          particles.burst({
+            x: c.x,
+            y: c.y - 24,
+            count: 6,
+            hue: 350,
+            sat: 75,
+            light: 70,
+            shape: 'heart',
+            speed: 10,
+            up: 26,
+            gravity: -6,
+            life: 1.6,
+            size: 2.2,
+          });
+          this.poke(k, 0.8);
+          break;
         case 'revived':
           this.poke(k, 1);
           particles.burst({
@@ -370,6 +393,8 @@ export class PlantLayer {
         bounceAmp: 0,
         wiltK: p.wilted ? 1 : 0,
         frostK: p.frozen ? 1 : 0,
+        needK: 0,
+        need: null,
       };
       this.anims.set(k, a);
     }
@@ -612,6 +637,21 @@ export class PlantLayer {
     ctx.restore();
     const trouble = Math.max(wk, fk);
     if (trouble > 0.05) this.drawTrouble(ctx, p, c.x, c.y, time, motion, trouble);
+    // A house's wish: a small speech bubble that comes and goes softly.
+    const house = sim.hood.houses.get(sim.idx(p.gx, p.gy));
+    const want =
+      house && house.missing.length && trouble < 0.05
+        ? NEED_ORDER.find((n) => house.missing.includes(n))!
+        : null;
+    if (want) a.need = want;
+    a.needK += ((want ? 1 : 0) - a.needK) * (1 - Math.exp(-dt * 4));
+    if (a.needK > 0.03 && a.need) this.drawNeed(ctx, p, c.x, c.y, time, motion, a.needK, a.need);
+    // Happy houses let a heart float up now and then.
+    if (house?.happy && motion > 0) {
+      const period = 9 + (p.variant % 5);
+      const ph = (time + p.gx * 1.7 + p.gy * 0.9) % period;
+      if (ph < dt) this.hearts.push({ x: c.x + 4, y: c.y - heightOf(p) + 4 });
+    }
     if (f.night > 0.02) this.collectLights(p, c.x, c.y);
 
     // Taller terrain in front must stay in front.
@@ -703,6 +743,87 @@ export class PlantLayer {
     }
     ctx.restore();
   }
+
+  /** A speech bubble with what a house would like nearby. */
+  private drawNeed(
+    ctx: CanvasRenderingContext2D,
+    p: Plant,
+    x: number,
+    y: number,
+    time: number,
+    motion: number,
+    k: number,
+    need: Need,
+  ) {
+    const bx = x + 10;
+    const by = y - heightOf(p) - 8 + Math.sin(time * 1.8 + x * 0.3) * 1.6 * motion;
+    ctx.save();
+    const s = easeOutBack(Math.min(1, k * 1.3));
+    ctx.globalAlpha = Math.min(1, k * 1.4) * 0.95;
+    ctx.translate(bx, by);
+    ctx.scale(s, s);
+    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    ctx.strokeStyle = 'rgba(60,80,90,0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(-8, -8, 16, 13, 6);
+    ctx.moveTo(-4, 5);
+    ctx.lineTo(-8, 9);
+    ctx.lineTo(0, 5);
+    ctx.fill();
+    ctx.stroke();
+    const yy = -1.5;
+    if (need === 'water') {
+      ctx.fillStyle = 'hsl(200,70%,55%)';
+      ctx.beginPath();
+      ctx.moveTo(0, yy - 4.5);
+      ctx.quadraticCurveTo(3.8, yy, 2.6, yy + 2.4);
+      ctx.arc(0, yy + 1.6, 2.7, 0.2, Math.PI - 0.2);
+      ctx.quadraticCurveTo(-3.8, yy, 0, yy - 4.5);
+      ctx.fill();
+    } else if (need === 'green') {
+      ctx.fillStyle = 'hsl(110,50%,45%)';
+      ctx.beginPath();
+      ctx.ellipse(0, yy, 4.6, 2.4, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'hsl(110,40%,32%)';
+      ctx.beginPath();
+      ctx.moveTo(-3.6, yy + 2.6);
+      ctx.lineTo(2.6, yy - 1.8);
+      ctx.stroke();
+    } else if (need === 'light') {
+      ctx.fillStyle = 'hsl(44,95%,60%)';
+      ctx.beginPath();
+      ctx.arc(0, yy, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'hsl(44,90%,52%)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.moveTo(Math.cos(a) * 3.8, yy + Math.sin(a) * 3.8);
+        ctx.lineTo(Math.cos(a) * 5, yy + Math.sin(a) * 5);
+      }
+      ctx.stroke();
+    } else {
+      // Brambles too close: a little thorny squiggle.
+      ctx.strokeStyle = 'hsl(300,25%,34%)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-4.5, yy + 2);
+      ctx.quadraticCurveTo(-1, yy - 5, 1, yy);
+      ctx.quadraticCurveTo(3, yy + 4, 4.5, yy - 3);
+      ctx.moveTo(-2, yy - 1.5);
+      ctx.lineTo(-3.4, yy - 3);
+      ctx.moveTo(2.4, yy + 1.4);
+      ctx.lineTo(3.8, yy + 2.6);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Hearts noted while drawing; the renderer turns them into particles. */
+  hearts: { x: number; y: number }[] = [];
 
   /** Where this plant glows at night: windows, lanterns, beacons. */
   private collectLights(p: Plant, x: number, y: number) {

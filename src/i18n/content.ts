@@ -31,6 +31,10 @@ const EN_SEEDS: Record<SeedKind, { name: string; stages: [string, string, string
     stages: ['Flower sprout', 'Buds', 'Flower bed', 'Flower bed in bloom'],
   },
   hive: { name: 'Beehive', stages: ['Beehive sprout', 'Little box', 'Beehive', 'Buzzing beehive'] },
+  bramble: {
+    name: 'Bramble',
+    stages: ['Bramble shoot', 'Bramble', 'Tangle of brambles', 'Bramble patch with berries'],
+  },
 };
 
 const EN_FORMS: Record<FormId, string | [string, string, string, string]> = {
