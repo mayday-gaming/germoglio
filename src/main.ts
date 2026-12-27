@@ -153,6 +153,7 @@ const hud = createHud(document.getElementById('hud')!, {
   },
   hasProgress: () => sim.plants.size > 0,
   onToolChange: (tool) => {
+    audio.tick();
     renderer.showMoisture = tool?.type === 'water';
     renderer.hover(null);
   },
@@ -606,9 +607,9 @@ startLoop({
     if (events.length) {
       renderer.handleEvents(events);
       for (const e of events) {
-        if (e.type === 'planted' || e.type === 'stacked') audio.planted();
+        if (e.type === 'planted' || e.type === 'stacked') audio.planted(e.kind);
         else if (e.type === 'grew') {
-          audio.grew(e.stage);
+          audio.grew(e.stage, e.kind);
           if (e.kind === 'bell' && e.stage === MAX_STAGE) audio.ringBell();
         } else if (e.type === 'watered') audio.watered();
         else if (e.type === 'collected') audio.collected();
@@ -617,7 +618,7 @@ startLoop({
         else if (e.type === 'questDone') {
           hud.announce(t.questDone, questText(e.quest.goal));
           hud.setPouch(sim.pouch);
-          audio.discovered();
+          audio.fanfare();
         } else if (e.type === 'questExpired') hud.toast(t.questExpired);
         else if (e.type === 'questNew') {
           if (sim.tick > 600) hud.caption(`${t.questNew}: ${questText(e.quest.goal)}`);
@@ -797,7 +798,17 @@ startLoop({
       let bells = 0;
       for (const p of sim.plants.values()) if (p.kind === 'bell' && p.stage === MAX_STAGE) bells++;
       const a = renderer.atmos;
-      audio.update({ night: a.night, rain: a.rain, gust: a.gust, season: a.season, bells });
+      const tod = sim.clock.timeOfDay;
+      audio.update({
+        night: a.night,
+        rain: a.rain,
+        gust: a.gust,
+        season: a.season,
+        bells,
+        life: Math.min(1, sim.plants.size / 60),
+        morning: Math.max(0, 1 - Math.abs(tod - 0.32) / 0.1),
+        storm: sim.seasons.isOn('storm'),
+      });
     }
     if (inspected && hud.inspecting()) hud.moveInspect(inspectInfo(inspected), anchorOf(inspected));
   },
@@ -816,3 +827,11 @@ if (params.has('debug'))
     get: () => renderer.plants.sprites,
     configurable: true,
   });
+
+// Panels rustle like paper when they open.
+document.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('.open-quests, .open-diary, .open-herb, .open-vol'))
+    audio.page();
+});
+if (params.has('debug'))
+  Object.defineProperty(window, '__audio', { get: () => audio, configurable: true });
