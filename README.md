@@ -6,15 +6,16 @@ Germoglio is a zen, endless building game for the browser, drawn in 2D isometric
 You never place buildings: you **plant seeds**, and wind, water, light and time
 grow them into walls, houses, bridges, towers and greenhouses.
 
-> Status: **M6 – Life and events** (inhabitants, endless generative events, wishes, diary, photo mode, growth while away).
-> Settings, English UI and Pages deploy arrive in M7.
+> Status: **M7 – Polish** — all seven milestones done.
+
+**Play it:** https://mayday-gaming.github.io/germoglio/
 
 ## Play
 
 ```bash
 npm install
 npm run dev          # local dev server
-npm run build        # static build in dist/ (GitHub Pages ready)
+npm run build        # static build in dist/ (deployed to GitHub Pages by .github/workflows/deploy.yml)
 npm run build:single # one self-contained HTML file in dist-single/
 ```
 
@@ -95,6 +96,14 @@ The world holds 121 lands in an 11×11 grid around the home island.
 
 Debug helpers: `?event=whale` (or any event id) starts an event at once.
 
+## Settings
+
+Sound (mute, music and effects volume), graphics quality (automatic, high, light: automatic lowers the
+resolution by itself on slow devices), reduced motion, language (Italian or English; the diary prose stays
+in Italian), export and import of a world as a `.json` file, and starting an island over.
+
+On a phone the game can be added to the home screen and opens full screen.
+
 ## Time, weather and sound
 
 - A day lasts **6 minutes**; each season lasts 4 days, so a whole year is about an hour and a half of play.
@@ -124,6 +133,7 @@ src/
            event director with wishes and diary, and data tables
   audio/   generative music, effects and ambience (Web Audio)
   save/    browser autosave
+  settings.ts  player settings (quality, motion, language)
   render/  isometric projection, terrain cache, living-world effects, renderer
   input/   camera and touch/mouse/keyboard input
   ui/      HUD
@@ -139,4 +149,4 @@ tests/     Vitest suites
 4. **M4 Atmosphere** ✅
 5. **M5 Endless** ✅
 6. **M6 Life and events** ✅
-7. M7 Polish: saves, settings, i18n, mobile performance, Pages deploy
+7. **M7 Polish** ✅
