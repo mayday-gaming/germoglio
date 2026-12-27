@@ -831,6 +831,175 @@ const hive: Form[] = [
   },
 ];
 
+// ---------- Seeds from the special islands ----------
+
+/** Basalt with glowing cracks; the last stage opens into a flower of lava. */
+function emberStones(
+  ctx: CanvasRenderingContext2D,
+  f: FormCtx,
+  n: number,
+  glow: number,
+  flower: boolean,
+) {
+  const t = f.time * f.motion;
+  const pulse = 0.75 + 0.25 * Math.sin(t * 2.2 + f.variant);
+  for (let i = 0; i < n; i++) {
+    const u = (((i * 37 + f.variant * 11) % 13) / 13 - 0.5) * 0.5;
+    const v = (((i * 53 + f.variant * 5) % 11) / 11 - 0.5) * 0.5;
+    const p = P(u, v);
+    const r = 4 + ((i * 7) % 4);
+    ellipse(ctx, p.x, p.y + 1, r * 1.2, r * 0.55, 'rgba(20,10,10,0.25)');
+    ctx.fillStyle = hsl(15, 8, 22 + (i % 3) * 4);
+    ctx.beginPath();
+    ctx.moveTo(p.x - r, p.y);
+    ctx.quadraticCurveTo(p.x - r * 0.8, p.y - r * 1.2, p.x, p.y - r * 1.3);
+    ctx.quadraticCurveTo(p.x + r * 0.9, p.y - r * 1.1, p.x + r, p.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = `hsla(${25 + i * 4},100%,${55 + 10 * glow}%,${(glow * pulse).toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(p.x - r * 0.5, p.y - r * 0.3);
+    ctx.lineTo(p.x - r * 0.1, p.y - r * 0.8);
+    ctx.lineTo(p.x + r * 0.4, p.y - r * 0.5);
+    ctx.stroke();
+  }
+  if (glow > 0.3) glowAt(ctx, 0, -6, 26, 0.18 * glow * pulse * (0.4 + f.night));
+  if (flower) {
+    const h = 16;
+    ctx.strokeStyle = hsl(15, 20, 20);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.quadraticCurveTo(f.sway * 2, -h * 0.6, f.sway * 3, -h);
+    ctx.stroke();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + t * 0.3;
+      ctx.fillStyle = hsl(18 + k * 5, 100, 55 + 8 * pulse);
+      ctx.beginPath();
+      ctx.ellipse(
+        f.sway * 3 + Math.cos(a) * 3.4,
+        -h + Math.sin(a) * 1.8,
+        3.2,
+        1.6,
+        a,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+    circle(ctx, f.sway * 3, -h, 2, hsl(50, 100, 75));
+    glowAt(ctx, f.sway * 3, -h, 18, 0.35 * pulse * (0.5 + f.night));
+    // Sparks drift up.
+    for (let k = 0; k < 3; k++) {
+      const ph = (t * 0.5 + k / 3) % 1;
+      circle(
+        ctx,
+        Math.sin(k * 2 + ph * 4) * 4,
+        -h - 4 - ph * 16,
+        0.9 * (1 - ph),
+        `hsla(35,100%,65%,${(1 - ph).toFixed(3)})`,
+      );
+    }
+  }
+}
+
+const ember: Form[] = [
+  (ctx, f) => emberStones(ctx, f, 1, 0.6, false),
+  (ctx, f) => emberStones(ctx, f, 2, 0.6, false),
+  (ctx, f) => emberStones(ctx, f, 4, 0.9, false),
+  (ctx, f) => emberStones(ctx, f, 4, 1, true),
+];
+
+/** Slim stems with glowing bulbs; at night fireflies circle them. */
+function glowbloom(
+  ctx: CanvasRenderingContext2D,
+  f: FormCtx,
+  n: number,
+  h: number,
+  bright: number,
+) {
+  const t = f.time * f.motion;
+  patch(ctx, 0.3, hsl(f.leafHue, 36, 44 + f.snow * 30));
+  for (let i = 0; i < n; i++) {
+    const u = (((i * 31 + f.variant * 7) % 11) / 11 - 0.5) * 0.5;
+    const v = (((i * 17 + f.variant * 3) % 13) / 13 - 0.5) * 0.5;
+    const p = P(u, v);
+    const hh = h * (0.7 + ((i * 13) % 5) / 10);
+    const sw = f.sway * (1.5 + (i % 3));
+    ctx.strokeStyle = hsl(110, 36, 32);
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.quadraticCurveTo(p.x + sw * 0.4, p.y - hh * 0.6, p.x + sw, p.y - hh);
+    ctx.stroke();
+    const tw = 0.7 + 0.3 * Math.sin(t * 2.6 + i * 1.9);
+    const a = bright * tw * (0.45 + 0.55 * Math.max(f.night, 0.3));
+    circle(ctx, p.x + sw, p.y - hh, 3.4 * bright + 1, `hsla(68,100%,70%,${(0.25 * a).toFixed(3)})`);
+    circle(ctx, p.x + sw, p.y - hh, 1.6 + bright, `hsl(62,100%,${60 + 20 * a}%)`);
+  }
+  if (bright > 0.7) glowAt(ctx, 0, -h * 0.7, 30, 0.22 * (0.3 + f.night));
+  if (bright > 0.9 && f.night > 0.2)
+    for (let k = 0; k < 5; k++) {
+      const a = t * 0.7 + k * 1.3;
+      const x = Math.cos(a) * (10 + (k % 3) * 4);
+      const y = -h - 4 + Math.sin(a * 1.4) * 5 - k;
+      circle(
+        ctx,
+        x,
+        y,
+        1.1,
+        `hsla(68,100%,72%,${(f.night * (0.5 + 0.5 * Math.sin(t * 5 + k))).toFixed(3)})`,
+      );
+    }
+}
+
+const lumen: Form[] = [
+  sprout(70),
+  (ctx, f) => glowbloom(ctx, f, 3, 8, 0.4),
+  (ctx, f) => glowbloom(ctx, f, 5, 12, 0.75),
+  (ctx, f) => glowbloom(ctx, f, 7, 15, 1),
+];
+
+/** Pale bellflowers wrapped in their own little cloud. */
+function mistTuft(ctx: CanvasRenderingContext2D, f: FormCtx, n: number, h: number, mist: number) {
+  const t = f.time * f.motion;
+  patch(ctx, 0.32, hsl(f.leafHue, 30, 50 + f.snow * 30));
+  for (let i = 0; i < n; i++) {
+    const u = (((i * 29 + f.variant * 7) % 11) / 11 - 0.5) * 0.55;
+    const v = (((i * 19 + f.variant * 5) % 13) / 13 - 0.5) * 0.55;
+    const p = P(u, v);
+    const hh = h * (0.7 + ((i * 11) % 5) / 12);
+    const sw = f.sway * (1.2 + (i % 3));
+    ctx.strokeStyle = hsl(150, 22, 38);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.quadraticCurveTo(p.x, p.y - hh * 0.7, p.x + sw, p.y - hh);
+    ctx.stroke();
+    ctx.fillStyle = hsl(205 + (i % 3) * 10, 55, 74);
+    ctx.beginPath();
+    ctx.moveTo(p.x + sw - 2.6, p.y - hh + 3.5);
+    ctx.quadraticCurveTo(p.x + sw - 2.4, p.y - hh - 1.5, p.x + sw, p.y - hh - 1.5);
+    ctx.quadraticCurveTo(p.x + sw + 2.4, p.y - hh - 1.5, p.x + sw + 2.6, p.y - hh + 3.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  if (mist > 0)
+    for (let k = 0; k < 4; k++) {
+      const x = Math.sin(t * 0.3 + k * 1.7) * 10;
+      const y = -h * 0.4 - k * 2 + Math.cos(t * 0.25 + k) * 2;
+      ellipse(ctx, x, y, 12 + k * 2, 4 + k, `rgba(240,246,255,${(0.16 * mist).toFixed(3)})`);
+    }
+}
+
+const mistbell: Form[] = [
+  sprout(215),
+  (ctx, f) => mistTuft(ctx, f, 3, 7, 0.3),
+  (ctx, f) => mistTuft(ctx, f, 6, 9, 0.7),
+  (ctx, f) => mistTuft(ctx, f, 9, 11, 1),
+];
+
 // ---------- Brambles ----------
 
 /** Thorny arching canes; white flowers in spring, blackberries when ripe. */
@@ -907,6 +1076,9 @@ export const FORMS: Record<SeedKind, Form[]> = {
   tree,
   flowers,
   hive,
+  ember,
+  lumen,
+  mistbell,
   bramble,
 };
 
@@ -923,5 +1095,8 @@ export const FORM_HEIGHT: Record<SeedKind, number[]> = {
   tree: [12, 14, 24, 36],
   flowers: [12, 6, 8, 10],
   hive: [12, 10, 22, 28],
+  ember: [6, 8, 10, 24],
+  lumen: [12, 10, 14, 18],
+  mistbell: [12, 8, 11, 14],
   bramble: [6, 9, 12, 14],
 };

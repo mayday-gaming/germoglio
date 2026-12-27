@@ -1,5 +1,5 @@
 import { hash2 } from '../../core/rng';
-import type { Biome } from '../../world/biomes';
+import { SPECIAL_BIOMES, type Biome } from '../../world/biomes';
 import { CHUNK, chunkKey, frontier } from '../../world/world';
 import { DAY_SECONDS, TICKS_PER_SECOND } from '../clock';
 import { BASE_SEEDS, LEVEL_UNLOCKS, MAX_STAGE, SEEDS, type SeedKind } from '../data/seeds';
@@ -325,6 +325,11 @@ export class Village {
       district: () => s.hood.districts.length > 0,
       districtTop: () => s.hood.topDistrict() >= 5,
       gardener: () => s.stats.brambles >= 20,
+      firstTrade: () => s.stats.trades >= 1,
+      merchant: () => s.stats.trades >= 10,
+      farIsles: () => SPECIAL_BIOMES.every((b) => [...s.island.revealed.values()].includes(b)),
+      lavaFlower: () => plants.some((p) => p.kind === 'ember' && p.stage === MAX_STAGE),
+      glowNight: () => count((p) => p.kind === 'lumen' && p.stage === MAX_STAGE) >= 3,
       wonderFirst: () => s.wonders.found.size >= 1,
       wonderAll: () => s.wonders.found.size >= WONDER_ORDER.length,
       herbHalf: () => s.wonders.herb.size >= HERB_PAGES.length / 2,

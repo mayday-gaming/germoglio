@@ -1542,3 +1542,101 @@ button:focus-visible,
 .diary.intro .herb-page {
   animation: card-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* ---------- M13: boats and trades ---------- */
+.wish-list,
+.boat-slot {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.boat-chip {
+  font-style: normal;
+  font-weight: 600;
+  background: hsla(200, 70%, 96%, 0.92);
+}
+.boat-chip svg {
+  animation: bob 2.4s ease-in-out infinite;
+}
+@keyframes bob {
+  50% {
+    transform: translateY(-2px) rotate(-4deg);
+  }
+}
+.trade {
+  z-index: 7;
+}
+.trade p {
+  margin: 0;
+  font-size: 14px;
+  color: hsl(30, 15%, 38%);
+}
+.trade-offers {
+  display: grid;
+  gap: 10px;
+  margin: 6px 0;
+}
+.offer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 12px;
+  border: 1px solid hsla(30, 30%, 40%, 0.15);
+  border-radius: 18px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform 0.25s var(--ease),
+    box-shadow 0.25s ease;
+}
+.offer:not(:disabled):hover,
+.offer:not(:disabled):focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px hsla(200, 40%, 20%, 0.14);
+}
+.offer:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.offer .arrow {
+  font-size: 20px;
+  color: hsl(42, 70%, 45%);
+}
+.offer .bag {
+  display: flex;
+  gap: 6px;
+}
+.offer .bag i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+.offer .bag i svg {
+  width: 32px;
+  height: 32px;
+}
+.offer .bag i b {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: hsl(200, 25%, 22%);
+  color: #fff;
+  font:
+    600 11px/18px ui-rounded,
+    system-ui,
+    sans-serif;
+  font-style: normal;
+}
+.offer em {
+  font-size: 13px;
+  color: hsl(30, 15%, 50%);
+}

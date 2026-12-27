@@ -22,13 +22,13 @@ import { loadSettings, saveSettings } from './settings';
 import { offerFile } from './ui/files';
 import type { SimSave } from './sim/sim';
 import { tickFor } from './sim/clock';
-import { MAX_STAGE, SEEDS } from './sim/data/seeds';
+import { MAX_STAGE, SEEDS, type SeedKind } from './sim/data/seeds';
 import { KIND_BY_ID } from './sim/events/data';
 import { Sim, type PlantResult } from './sim/sim';
 import { biomeName, eventTitle, plantTitle, seedName, wishLine } from './i18n/content';
 import { achievementText, levelTitle, questText } from './i18n/quests';
 import { ACHIEVEMENTS, starsForLevel } from './sim/village/data';
-import type { HerbView, VillageView } from './ui/hud';
+import type { HerbView, TradeView, VillageView } from './ui/hud';
 import { createHud, type Inspect } from './ui/hud';
 import { createWorld } from './world/world';
 
@@ -115,6 +115,18 @@ const hud = createHud(document.getElementById('hud')!, {
     if (on) hud.hideInspect();
   },
   onHerbOpen: () => hud.setHerbarium(herbView()),
+  onBoat: () => {
+    const v = tradeView();
+    if (v) hud.showTrade(v);
+  },
+  onTrade: (i) => {
+    if (sim.harbor.trade(i)) {
+      hud.setPouch(sim.pouch);
+      hud.updateTrade(tradeView());
+      audio.discovered();
+      navigator.vibrate?.(12);
+    }
+  },
   onReroll: (id) => {
     if (!sim.village.reroll(id)) hud.toast(t.rerollUsed);
     hud.setVillage(villageView());
@@ -205,6 +217,26 @@ function growWhileAway(s: Sim, savedAt: number | undefined): string[] | null {
 }
 
 /** What the quests panel shows. */
+const boatName = (n: number) => t.boatNames[n % t.boatNames.length]!;
+
+function tradeView(): TradeView | null {
+  const v = sim.harbor.visit;
+  if (!v || sim.tick >= v.leave) return null;
+  const mins = Math.max(1, Math.ceil((v.leave - sim.tick) / 20 / 60));
+  const list = (b: Partial<Record<SeedKind, number>>) => Object.entries(b) as [SeedKind, number][];
+  return {
+    name: boatName(v.boat),
+    sub: v.traded ? t.boatDone : t.boatSub(mins),
+    traded: v.traded,
+    offers: v.offers.map((o) => ({
+      give: list(o.give),
+      get: list(o.get),
+      can: sim.harbor.canAfford(o),
+    })),
+  };
+}
+let boatLabel: string | null = null;
+
 function herbView(): HerbView {
   const w = sim.wonders;
   return {
@@ -444,6 +476,13 @@ function paintAt(sx: number, sy: number) {
 attachInput(canvas, renderer.camera, {
   onTap: (sx, sy) => {
     if (renderer.tapMarker(sx, sy)) return;
+    if (renderer.pickBoat(sx, sy)) {
+      const v = tradeView();
+      if (v) {
+        hud.showTrade(v);
+        return;
+      }
+    }
     const wisher = renderer.pickWisher(sx, sy);
     if (wisher) {
       hud.toast(`«${wishLine(wisher.wish, wisher.line)}»`);
@@ -545,6 +584,15 @@ startLoop({
           audio.happening('legendary');
           const unlocked = Object.keys(e.gift).find((k) => t.unlock[k]);
           if (unlocked) setTimeout(() => hud.caption(t.unlock[unlocked]!), 4500);
+        } else if (e.type === 'boatArrived') {
+          hud.caption(t.boatArrived(boatName(e.visit.boat)));
+          audio.happening('rare');
+          if (!loadFlag('boatHint')) {
+            saveFlag('boatHint');
+            setTimeout(() => hud.caption(t.boatHint), 5000);
+          }
+        } else if (e.type === 'traded') {
+          hud.toast(t.traded);
         } else if (e.type === 'wonder') {
           if (e.first) {
             hud.announce(wonderFound(e.wonder.id), wonderEffect(e.wonder.id));
@@ -639,6 +687,13 @@ startLoop({
       hud.setVitality(sim.progress(), sim.island.revealed.size);
       hud.setDiary(sim.director.diary, sim.director.seen);
       hud.setVillage(villageView());
+      const v = sim.harbor.visit;
+      const label = v && sim.tick < v.leave && !v.traded ? t.boatAt(boatName(v.boat)) : null;
+      if (label !== boatLabel) {
+        boatLabel = label;
+        hud.setBoat(label);
+      }
+      hud.updateTrade(tradeView());
       const stamp = `${sim.wonders.herb.size}|${sim.wonders.list.map((x) => x.id).join()}`;
       if (stamp !== herbStamp) {
         herbStamp = stamp;

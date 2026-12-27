@@ -503,6 +503,36 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     en: ['The complete herbarium', 'Fill every page of the herbarium'],
   },
   {
+    id: 'firstTrade',
+    stars: 1,
+    it: ['Buon affare', 'Fai uno scambio con una barca'],
+    en: ['A good deal', 'Trade with a boat'],
+  },
+  {
+    id: 'merchant',
+    stars: 3,
+    it: ['Mercante del molo', 'Fai 10 scambi con le barche'],
+    en: ['Harbour merchant', 'Make 10 trades with boats'],
+  },
+  {
+    id: 'farIsles',
+    stars: 4,
+    it: ['Isole lontane', 'Scopri le tre isole speciali'],
+    en: ['Faraway isles', 'Discover the three special islands'],
+  },
+  {
+    id: 'lavaFlower',
+    stars: 2,
+    it: ['Fiore di lava', 'Fai fiorire una brace'],
+    en: ['Lava flower', 'Bring an ember to bloom'],
+  },
+  {
+    id: 'glowNight',
+    stars: 2,
+    it: ['Notte di lucciole', 'Fai crescere tre lucciolaie'],
+    en: ['Night of fireflies', 'Grow three glowblooms'],
+  },
+  {
     id: 'level10',
     stars: 0,
     it: ['Arcipelago', 'Raggiungi il livello 10'],

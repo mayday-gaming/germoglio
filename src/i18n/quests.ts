@@ -58,6 +58,9 @@ const IN_BIOME: Record<Biome, { it: string; en: string }> = {
   marsh: { it: 'nella Palude', en: 'in the Marsh' },
   birch: { it: 'nel Bosco di betulle', en: 'in the Birch wood' },
   snowy: { it: 'sull’Altopiano innevato', en: 'on the Snowy plateau' },
+  volcano: { it: 'sul Vulcano tiepido', en: 'on the Warm volcano' },
+  fireflies: { it: 'sull’Isola delle lucciole', en: 'on the Firefly isle' },
+  mist: { it: 'sull’Isola nella nebbia', en: 'on the Misty isle' },
 };
 
 const noun = (n: Noun, count: number) => n[lang][count === 1 ? 0 : 1];

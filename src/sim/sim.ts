@@ -1,6 +1,6 @@
 import { hash2, seedFromString } from '../core/rng';
 import { hash2 as hashXY } from '../core/rng';
-import { BIOMES, type Biome } from '../world/biomes';
+import { BIOMES, SPECIAL_AT, SPECIAL_BIOMES, type Biome } from '../world/biomes';
 import { isWater } from '../world/island';
 import {
   biomeFor,
@@ -18,6 +18,7 @@ import { revealThreshold, VITALITY } from './data/progress';
 import { Director, type DirectorState, type Happening, type Wish } from './events/director';
 import { Village, type Quest, type VillageState } from './village/village';
 import { HAPPY_POLLEN, Neighbourhood, type DistrictName, type HoodState } from './neighbourhood';
+import { Harbor, type HarborState, type Offer, type Visit } from './harbor';
 import { CRYSTAL_BOOST, Wonders, type Wonder, type WondersState } from './wonders';
 import {
   FORM_NAMES,
@@ -67,6 +68,8 @@ export interface Stats {
   honey: number;
   /** Brambles dug up. */
   brambles: number;
+  /** Trades made with boats. */
+  trades: number;
 }
 
 export interface Pollen {
@@ -136,7 +139,10 @@ export type SimEvent =
       gift: Partial<Record<SeedKind, number>>;
       stars: number;
     }
-  | { type: 'herb'; id: string };
+  | { type: 'herb'; id: string }
+  | { type: 'boatArrived'; visit: Visit }
+  | { type: 'boatLeaving'; visit: Visit }
+  | { type: 'traded'; visit: Visit; offer: Offer };
 
 export type PlantResult = 'ok' | 'stack' | 'occupied' | 'water' | 'soil' | 'empty' | 'notReady';
 
@@ -166,6 +172,7 @@ export interface SimSave {
   village?: VillageState;
   hood?: HoodState;
   wonders?: WondersState;
+  harbor?: HarborState;
   stats?: Stats;
 }
 
@@ -287,7 +294,10 @@ export class Sim {
     watered: 0,
     honey: 0,
     brambles: 0,
+    trades: 0,
   };
+  /** Boats and trades at the pier. */
+  harbor: Harbor;
   /** Houses, their wishes and districts. */
   hood: Neighbourhood;
   /** Wonders and the herbarium. */
@@ -310,6 +320,7 @@ export class Sim {
     this.village = new Village(this);
     this.hood = new Neighbourhood(this);
     this.wonders = new Wonders(this);
+    this.harbor = new Harbor(this);
   }
 
   idx(gx: number, gy: number) {
@@ -330,6 +341,15 @@ export class Sim {
 
   private isLand(gx: number, gy: number) {
     return !isWater(this.tileKind(gx, gy));
+  }
+
+  /** Deterministic randomness for helpers (harbor, village). */
+  random() {
+    return this.rand();
+  }
+
+  isWaterTile(gx: number, gy: number) {
+    return this.inside(gx, gy) && isWater(this.island.tiles[this.idx(gx, gy)]!.kind);
   }
 
   private rand() {
@@ -648,6 +668,7 @@ export class Sim {
       this.updateBrambles();
       this.wonders.update();
       this.hood.update();
+      this.harbor.update();
       this.checkReveal();
       this.director.update();
       this.village.update();
@@ -661,13 +682,22 @@ export class Sim {
       const source =
         (p.kind === 'glass' && p.stage >= 2) ||
         (p.kind === 'wood' && p.form !== 'bridge' && p.stage === MAX_STAGE) ||
-        (p.kind === 'lighthouse' && p.stage === MAX_STAGE);
+        (p.kind === 'lighthouse' && p.stage === MAX_STAGE) ||
+        (p.kind === 'ember' && p.stage >= 2);
       if (!source) continue;
       for (let dy = -WARM_RADIUS; dy <= WARM_RADIUS; dy++)
         for (let dx = -WARM_RADIUS; dx <= WARM_RADIUS; dx++)
           if (this.inside(p.gx + dx, p.gy + dy)) warm.add(this.idx(p.gx + dx, p.gy + dy));
     }
     return warm;
+  }
+
+  /** The warm volcano never freezes. */
+  private onVolcano(p: Plant) {
+    return (
+      this.island.revealed.get(chunkKey(Math.floor(p.gx / CHUNK), Math.floor(p.gy / CHUNK))) ===
+      'volcano'
+    );
   }
 
   /** Once a second: dryness and frost. Gentle: plants pause, never die. */
@@ -690,7 +720,12 @@ export class Sim {
           this.events.push({ type: 'revived', gx: p.gx, gy: p.gy, kind: p.kind });
       }
       p.frozen =
-        !!warm && p.stage < 2 && FROST_TENDER.has(p.kind) && p.form !== 'bridge' && !warm.has(k);
+        !!warm &&
+        !this.onVolcano(p) &&
+        p.stage < 2 &&
+        FROST_TENDER.has(p.kind) &&
+        p.form !== 'bridge' &&
+        !warm.has(k);
     }
   }
 
@@ -809,6 +844,9 @@ export class Sim {
   /** What a pollen bubble carries: rare seeds from special combinations, sometimes a neighbour's kind. */
   private pollenKind(p: Plant): SeedKind {
     const r = this.rand();
+    // Glowblooms carry far-travelled pollen: sometimes a rare seed.
+    if (p.kind === 'lumen' && r < 0.35)
+      return (['bell', 'mill', 'lighthouse'] as const)[Math.floor(this.rand() * 3)]!;
     if (p.form === 'arch' && r < RARE_POLLEN.archToBell) return 'bell';
     if (p.form === 'beacon' && r < RARE_POLLEN.beaconToLighthouse) return 'lighthouse';
     if (
@@ -818,7 +856,9 @@ export class Sim {
       this.neighbours(p).some((n) => n.kind === 'moss' && n.stage >= 2)
     )
       return 'mill';
-    const others = this.neighbours(p).filter((n) => n.kind !== p.kind && n.stage >= 2);
+    const others = this.neighbours(p).filter(
+      (n) => n.kind !== p.kind && n.stage >= 2 && !SEEDS[n.kind].wild,
+    );
     if (others.length && this.rand() < RARE_POLLEN.crossPollination)
       return others[Math.floor(this.rand() * others.length)]!.kind;
     return p.kind;
@@ -1041,7 +1081,11 @@ export class Sim {
     const land = this.nextLand();
     if (!land) return;
     const parentBiome = this.island.revealed.get(chunkKey(...land.parent)) ?? 'home';
-    const biome = biomeFor(this.island, land.cx, land.cy, parentBiome);
+    const slot = SPECIAL_AT.indexOf(this.reveals.length);
+    const biome =
+      slot >= 0
+        ? SPECIAL_BIOMES[(slot + (this.seed % SPECIAL_BIOMES.length)) % SPECIAL_BIOMES.length]!
+        : biomeFor(this.island, land.cx, land.cy, parentBiome);
     this.applyReveal(
       { key: chunkKey(land.cx, land.cy), biome, parent: chunkKey(...land.parent) },
       true,
@@ -1103,6 +1147,7 @@ export class Sim {
       village: this.village.save(),
       hood: this.hood.save(),
       wonders: this.wonders.save(),
+      harbor: this.harbor.save(),
       stats: { ...this.stats },
       savedAt: Date.now(),
     };
@@ -1146,6 +1191,7 @@ export class Sim {
     if (raw.v === 3 && raw.village) this.village.load(raw.village);
     if (raw.v === 3) this.hood.load(raw.hood);
     this.wonders.load(raw.v === 3 ? raw.wonders : undefined);
+    if (raw.v === 3) this.harbor.load(raw.harbor);
     if (raw.v === 3 && raw.stats) this.stats = { ...this.stats, ...raw.stats };
     this.dirty = true;
     this.refreshForms();

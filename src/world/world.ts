@@ -113,6 +113,12 @@ export function generateIslet(seedCode: string, cx: number, cy: number, biome: B
           falloff * 0.6 + (n - 0.5) * def.rugged + 0.14 + def.lift * Math.max(0, falloff),
         ),
       );
+      // A volcano rises in the middle, with a shallow crater at the top.
+      if (def.cone) {
+        const c = Math.max(0, 1 - d * 1.7);
+        e = Math.min(0.98, e + def.cone * c * c);
+        if (d < 0.1) e -= def.cone * 0.12;
+      }
       // Marshes have pools of shallow water inland.
       if (def.lakes > 0 && falloff > 0.15 && valueNoise(x * 0.22, y * 0.22, seed + 31) < def.lakes)
         e = Math.min(e, 0.18);
@@ -128,6 +134,12 @@ export function generateIslet(seedCode: string, cx: number, cy: number, biome: B
       if (def.frozen && (kind === 'meadow' || kind === 'grass') && e > 0.4) kind = 'snow';
       if (def.frozen && kind === 'meadow') kind = 'rock';
       if (biome === 'cliffs' && kind === 'meadow') kind = 'rock';
+      // Volcanic slopes are bare rock; snow never settles on the warm cone.
+      if (
+        biome === 'volcano' &&
+        (kind === 'meadow' || kind === 'snow' || (kind === 'grass' && e > 0.4))
+      )
+        kind = 'rock';
 
       const level = isWater(kind) ? 0 : 1 + Math.floor(Math.max(0, e - 0.28) / 0.085);
       // Chunk edges are always open sea, so chunks never touch.

@@ -12,6 +12,9 @@ export type SeedKind =
   | 'tree'
   | 'flowers'
   | 'hive'
+  | 'ember'
+  | 'lumen'
+  | 'mistbell'
   | 'bramble';
 
 export interface SeedDef {
@@ -163,6 +166,40 @@ export const SEEDS: Record<SeedKind, SeedDef> = {
     hue: 42,
     reward: 0,
   },
+  ember: {
+    kind: 'ember',
+    name: 'Brace',
+    stages: ['Scintilla', 'Sasso di brace', 'Brace viva', 'Fiore di lava'],
+    stageTime: 22,
+    thirst: 0,
+    soil: ['rock', 'sand', 'grass', 'snow'],
+    hue: 18,
+    reward: 0,
+    rare: true,
+  },
+  lumen: {
+    kind: 'lumen',
+    name: 'Lucciolaia',
+    stages: ['Germoglio luminoso', 'Boccioli lucenti', 'Lucciolaia', 'Lucciolaia in festa'],
+    stageTime: 20,
+    thirst: 0.45,
+    soil: ['grass', 'meadow'],
+    hue: 70,
+    reward: 0,
+    rare: true,
+  },
+  mistbell: {
+    kind: 'mistbell',
+    name: 'Campanula di nebbia',
+    stages: ['Germoglio nebbioso', 'Campanula', 'Campanule', 'Cespo di nebbia'],
+    stageTime: 18,
+    thirst: 0.3,
+    soil: ['sand', 'grass', 'meadow'],
+    hue: 215,
+    reward: 0,
+    rare: true,
+    wetness: [0, 0.05, 0.1, 0.16],
+  },
   bramble: {
     kind: 'bramble',
     name: 'Rovo',
@@ -195,6 +232,9 @@ export const SEED_ORDER: SeedKind[] = [
   'tree',
   'flowers',
   'hive',
+  'ember',
+  'lumen',
+  'mistbell',
 ];
 export const BASE_SEEDS: SeedKind[] = ['stone', 'wood', 'moss', 'glass', 'water'];
 export const STARTING_POUCH: Record<SeedKind, number> = {
@@ -209,6 +249,9 @@ export const STARTING_POUCH: Record<SeedKind, number> = {
   tree: 0,
   flowers: 0,
   hive: 0,
+  ember: 0,
+  lumen: 0,
+  mistbell: 0,
   bramble: 0,
 };
 export const MAX_STAGE = 3;

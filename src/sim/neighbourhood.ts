@@ -111,6 +111,7 @@ export class Neighbourhood {
           3,
           (n) =>
             (n.kind === 'glass' && n.stage >= 2) ||
+            ((n.kind === 'ember' || n.kind === 'lumen') && n.stage >= 2) ||
             n.form === 'beacon' ||
             (n.kind === 'lighthouse' && n.stage === MAX_STAGE),
         );

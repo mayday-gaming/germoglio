@@ -13,6 +13,8 @@ import { SEA_BOTTOM, SEA_TOP } from './palette';
 import { Atmosphere, type AtmosState } from './atmosphere';
 import { HappeningLayer } from './happenings';
 import { Fauna } from './fauna';
+import { Boats } from './boats';
+import { SpecialIsles } from './islands';
 import { wonderDrawables } from './wonders';
 import { Inhabitants } from './life';
 import { Particles } from './particles';
@@ -46,6 +48,8 @@ export class Renderer {
   private chunks = new ChunkLayer();
   private people = new Inhabitants();
   private fauna = new Fauna();
+  private isles = new SpecialIsles();
+  private boats = new Boats();
   private happenings = new HappeningLayer();
   /** Photo mode hides debug overlays and edge markers. */
   photo = false;
@@ -136,6 +140,7 @@ export class Renderer {
       this.chunks.sync(false);
       this.fireflies = this.chunks.fireflies();
       this.plants.reset();
+      this.isles.reset();
       this.reveal = 0;
       this.frameIsland(island);
       this.hl.alpha = this.hl.targetAlpha = 0;
@@ -416,6 +421,7 @@ export class Renderer {
     this.fauna.update(this.sim, dt, atmos.night);
     people.push(...this.fauna.drawables(this.sim, time, atmos.night, m, atmos.snow));
     people.push(...wonderDrawables(this.sim, time, atmos.night, m));
+    people.push(...this.boats.drawables(this.sim, dt, time, m, atmos.night));
     this.plants.draw(ctx, this.sim, dt, time, view, m, atmos, people);
     for (const h of this.plants.hearts.splice(0))
       this.particles.burst({
@@ -434,6 +440,7 @@ export class Renderer {
       });
     this.drawRipples(ctx, dt);
     this.particles.draw(ctx, dt);
+    this.isles.draw(ctx, this.sim, time, atmos.night, m, wind.gust);
     this.drawDistricts(ctx, dt);
     ctx.restore();
 
@@ -596,6 +603,14 @@ export class Renderer {
   }
 
   /** Someone with a wish under the finger? */
+  /** True if a screen point is on the visiting boat. */
+  pickBoat(sx: number, sy: number) {
+    const h = this.boats.hit;
+    if (!h) return false;
+    const p = this.worldToScreen(h.x, h.y);
+    return Math.hypot(p.x - sx, p.y - sy) < h.r * this.camera.zoom + 10;
+  }
+
   pickWisher(sx: number, sy: number) {
     const homes = new Set(this.sim.director.wishes.map((w) => this.sim.idx(w.gx, w.gy)));
     for (const w of this.people.wishers(this.sim, homes)) {

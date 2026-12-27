@@ -34,7 +34,17 @@ export interface HerbView {
   }[];
 }
 
+export interface TradeView {
+  name: string;
+  sub: string;
+  traded: boolean;
+  offers: { give: [SeedKind, number][]; get: [SeedKind, number][]; can: boolean }[];
+}
+
 export interface Hud {
+  setBoat: (label: string | null) => void;
+  showTrade: (v: TradeView) => void;
+  updateTrade: (v: TradeView | null) => void;
   setHerbarium: (v: HerbView) => void;
   setSeed: (code: string) => void;
   dismissHint: () => void;
@@ -102,6 +112,8 @@ interface HudOptions {
   onReroll: (id: number) => void;
   /** The herbarium is about to open: refresh its pages. */
   onHerbOpen: () => void;
+  onBoat: () => void;
+  onTrade: (i: number) => void;
   settings: Settings;
   onSettings: (s: Partial<Settings>) => void;
   onExport: () => void;
@@ -134,7 +146,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <span class="vital-bar"><b></b></span>
       <span class="vital-text"></span>
     </button>
-    <div class="wishes" aria-live="polite"></div>
+    <div class="wishes" aria-live="polite"><div class="boat-slot"></div><div class="wish-list"></div></div>
     <div class="banner" role="status" aria-live="polite"><strong></strong><span></span></div>
     <p class="caption" aria-live="polite"></p>
     <section class="diary" aria-label="${t.diary}" aria-hidden="true">
@@ -173,6 +185,12 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <h2>${t.welcome}</h2>
       <ul></ul>
       <button class="pill close-welcome">${t.close}</button>
+    </div>
+    <div class="welcome trade" role="dialog" aria-label="${t.boat}" aria-hidden="true">
+      <h2 class="trade-title"></h2>
+      <p class="trade-sub"></p>
+      <div class="trade-offers"></div>
+      <button class="pill close-trade">${t.notNow}</button>
     </div>
     <div class="flash"></div>
     <div class="sound">
@@ -345,8 +363,41 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   });
 
   // ---- Wishes ----
-  const wishBox = $('.wishes');
+  const wishBox = $('.wish-list');
   let wishList: Wish[] = [];
+  // ---- Boats and trades ----
+  const boatSlot = $('.boat-slot');
+  const tradeEl = $('.trade');
+  let tradeView: TradeView | null = null;
+  const paintTrade = () => {
+    const v = tradeView;
+    if (!v) return;
+    tradeEl.querySelector('.trade-title')!.textContent = v.name;
+    tradeEl.querySelector('.trade-sub')!.textContent = v.sub;
+    const bag = (b: [SeedKind, number][]) =>
+      b.length
+        ? b
+            .map(([k, n]) => `<i title="${esc(seedName(k))}">${SEED_ICON[k]}<b>${n}</b></i>`)
+            .join('')
+        : `<em>${esc(t.free)}</em>`;
+    tradeEl.querySelector('.trade-offers')!.innerHTML = v.offers
+      .map(
+        (o, i) => `<button class="offer" data-offer="${i}" ${o.can && !v.traded ? '' : 'disabled'}>
+          <span class="bag">${bag(o.give)}</span><span class="arrow">→</span><span class="bag">${bag(o.get)}</span>
+        </button>`,
+      )
+      .join('');
+  };
+  const closeTrade = () => {
+    tradeEl.classList.remove('show');
+    tradeEl.setAttribute('aria-hidden', 'true');
+  };
+  $('.close-trade').addEventListener('click', closeTrade);
+  tradeEl.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-offer]');
+    if (b && !b.disabled) opts.onTrade(Number(b.dataset.offer));
+  });
+  boatSlot.addEventListener('click', () => opts.onBoat());
   wishBox.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-wish]');
     const w = b && wishList.find((x) => String(x.id) === b.dataset.wish);
@@ -856,6 +907,26 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       captionEl.classList.add('show');
       clearTimeout(captionTimer);
       captionTimer = window.setTimeout(() => captionEl.classList.remove('show'), 3800);
+    },
+    setBoat(label) {
+      boatSlot.innerHTML = label
+        ? `<button class="wish boat-chip"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 16h16l-2.5 4h-11z" fill="hsl(20,40%,42%)"/><path d="M11 4v11H5z" fill="hsl(200,60%,60%)"/><path d="M12.5 6v9H18z" fill="#fff" stroke="hsl(200,30%,60%)"/></svg><span>${esc(label)}</span></button>`
+        : '';
+      if (!label) closeTrade();
+    },
+    showTrade(v) {
+      tradeView = v;
+      paintTrade();
+      tradeEl.classList.add('show');
+      tradeEl.setAttribute('aria-hidden', 'false');
+    },
+    updateTrade(v) {
+      if (!v) {
+        closeTrade();
+        return;
+      }
+      tradeView = v;
+      if (tradeEl.classList.contains('show')) paintTrade();
     },
     setWishes(wishes) {
       wishList = wishes;

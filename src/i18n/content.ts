@@ -31,6 +31,15 @@ const EN_SEEDS: Record<SeedKind, { name: string; stages: [string, string, string
     stages: ['Flower sprout', 'Buds', 'Flower bed', 'Flower bed in bloom'],
   },
   hive: { name: 'Beehive', stages: ['Beehive sprout', 'Little box', 'Beehive', 'Buzzing beehive'] },
+  ember: { name: 'Ember', stages: ['Spark', 'Ember stone', 'Live ember', 'Lava flower'] },
+  lumen: {
+    name: 'Glowbloom',
+    stages: ['Glowing sprout', 'Shining buds', 'Glowbloom', 'Glowbloom in full glow'],
+  },
+  mistbell: {
+    name: 'Mistbell',
+    stages: ['Misty sprout', 'Bellflower', 'Bellflowers', 'Tuft of mist'],
+  },
   bramble: {
     name: 'Bramble',
     stages: ['Bramble shoot', 'Bramble', 'Tangle of brambles', 'Bramble patch with berries'],
@@ -61,6 +70,9 @@ const EN_BIOMES: Record<Biome, string> = {
   marsh: 'Marsh',
   birch: 'Birch wood',
   snowy: 'Snowy plateau',
+  volcano: 'Warm volcano',
+  fireflies: 'Firefly isle',
+  mist: 'Misty isle',
 };
 
 const EN_EVENTS: Record<string, string> = {
