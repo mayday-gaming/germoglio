@@ -1,3 +1,4 @@
+import type { Season } from '../sim/clock';
 import type { SeedKind } from '../sim/data/seeds';
 import { hsl } from './palette';
 import { box, circle, ellipse, faceRect, P, patch, pyramid, type Hsl } from './shapes';
@@ -28,6 +29,7 @@ export interface FormCtx {
   snow: number;
   /** 0..1 how dark it is: lamps and windows light up. */
   night: number;
+  season: Season;
 }
 
 export const defaultFormCtx = (): FormCtx => ({
@@ -45,6 +47,7 @@ export const defaultFormCtx = (): FormCtx => ({
   leafHue: 104,
   snow: 0,
   night: 0,
+  season: 'spring',
 });
 
 export type Form = (ctx: CanvasRenderingContext2D, f: FormCtx) => void;
@@ -645,6 +648,189 @@ const lighthouse: Form[] = [
   },
 ];
 
+// ---------- Trees, flowers and beehives ----------
+
+/** A round crown that follows the seasons: blossom in spring, red in autumn, bare in winter. */
+export function crown(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f: FormCtx) {
+  const s = f.sway * r * 0.18;
+  const winter = f.season === 'winter';
+  // Trunk and branches.
+  ctx.fillStyle = hsl(26, 30, 36);
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.16, y);
+  ctx.lineTo(x - r * 0.08 + s * 0.4, y - r * 1.5);
+  ctx.lineTo(x + r * 0.08 + s * 0.4, y - r * 1.5);
+  ctx.lineTo(x + r * 0.16, y);
+  ctx.closePath();
+  ctx.fill();
+  if (winter) {
+    ctx.strokeStyle = hsl(26, 24, 34);
+    ctx.lineWidth = Math.max(1, r * 0.08);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const [a, l] of [
+      [-0.9, 0.9],
+      [-0.3, 1.1],
+      [0.4, 1],
+      [1, 0.8],
+    ] as const) {
+      const bx = x + s * 0.4;
+      const by = y - r * 1.3;
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.sin(a) * r * l + s, by - Math.cos(a) * r * l);
+    }
+    ctx.stroke();
+    if (f.snow > 0.05)
+      for (const [u, v] of [
+        [-0.6, -2],
+        [0.5, -2.1],
+        [0, -2.4],
+      ] as const)
+        ellipse(
+          ctx,
+          x + u * r + s,
+          y + v * r,
+          r * 0.28,
+          r * 0.1,
+          `rgba(250,252,255,${(0.9 * f.snow).toFixed(3)})`,
+        );
+    return;
+  }
+  const hue = f.season === 'autumn' ? (f.variant % 2 ? 14 : 34) : f.leafHue;
+  const light = f.season === 'autumn' ? 50 : 42;
+  circle(ctx, x + s - r * 0.55, y - r * 1.7, r * 0.75, hsl(hue, 40, light - 4));
+  circle(ctx, x + s + r * 0.55, y - r * 1.75, r * 0.75, hsl(hue, 40, light - 6));
+  circle(ctx, x + s, y - r * 2.2, r * 0.95, hsl(hue, 42, light + 2));
+  circle(ctx, x + s - r * 0.25, y - r * 2.45, r * 0.5, hsl(hue, 46, light + 14));
+  if (f.season === 'spring') {
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4 + f.variant;
+      const d = r * (0.3 + ((i * 37) % 10) / 14);
+      circle(
+        ctx,
+        x + s + Math.cos(a) * d,
+        y - r * 2.05 + Math.sin(a) * d * 0.7,
+        r * 0.12,
+        hsl(340, 80, 88),
+      );
+    }
+  }
+  if (f.snow > 0.05)
+    circle(
+      ctx,
+      x + s - r * 0.1,
+      y - r * 2.75,
+      r * 0.5,
+      `rgba(250,252,255,${(0.85 * f.snow).toFixed(3)})`,
+    );
+}
+
+const tree: Form[] = [
+  sprout(120),
+  (ctx, f) => {
+    ellipse(ctx, 0, 1, 8, 4, 'rgba(30,50,20,0.15)');
+    crown(ctx, 0, 0, 5, f);
+  },
+  (ctx, f) => {
+    ellipse(ctx, 1, 1, 14, 6, 'rgba(30,50,20,0.17)');
+    crown(ctx, 0, 0, 8.5, f);
+  },
+  (ctx, f) => {
+    patch(ctx, 0.36, hsl(f.leafHue, 36, 48 + f.snow * 30));
+    ellipse(ctx, 2, 1, 22, 9, 'rgba(30,50,20,0.2)');
+    crown(ctx, 0, 0, 12, f);
+  },
+];
+
+const FLOWER_HUES = [350, 45, 280, 15, 200, 320];
+
+/** A field of small flowers; how many and how open depends on the stage. */
+export function flowerBed(
+  ctx: CanvasRenderingContext2D,
+  f: FormCtx,
+  n: number,
+  open: number,
+  e = 0.4,
+) {
+  const winter = f.season === 'winter';
+  patch(ctx, e, hsl(f.leafHue, 38, 46 + f.snow * 30));
+  patch(ctx, e * 0.75, hsl(28, 30, 44 + f.snow * 30), 0.8);
+  for (let i = 0; i < n; i++) {
+    const u = (((i * 37 + f.variant * 13) % 17) / 17 - 0.5) * e * 1.7;
+    const v = (((i * 53 + f.variant * 7) % 19) / 19 - 0.5) * e * 1.7;
+    const p = P(u, v);
+    const sw = f.sway * (1.5 + (i % 3));
+    const h = 4 + (i % 3) * 1.5;
+    ctx.strokeStyle = hsl(110, 40, 36);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x + sw, p.y - h);
+    ctx.stroke();
+    if (winter) continue;
+    const hue = FLOWER_HUES[(i + f.variant) % FLOWER_HUES.length]!;
+    const r = 0.8 + 1.4 * open;
+    if (open > 0.5)
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + i;
+        circle(
+          ctx,
+          p.x + sw + Math.cos(a) * r * 0.8,
+          p.y - h + Math.sin(a) * r * 0.55,
+          r * 0.6,
+          hsl(hue, 72, 74),
+        );
+      }
+    circle(
+      ctx,
+      p.x + sw,
+      p.y - h,
+      open > 0.5 ? r * 0.45 : r,
+      hsl(open > 0.5 ? 46 : hue, 80, open > 0.5 ? 62 : 70),
+    );
+  }
+}
+
+const flowers: Form[] = [
+  sprout(330),
+  (ctx, f) => flowerBed(ctx, f, 6, 0.2, 0.3),
+  (ctx, f) => flowerBed(ctx, f, 10, 0.7),
+  (ctx, f) => flowerBed(ctx, f, 16, 1, 0.44),
+];
+
+const HONEY: Hsl = [40, 64, 62];
+
+/** A skep-style hive: stacked rings of straw. */
+function skep(ctx: CanvasRenderingContext2D, h: number, f: FormCtx) {
+  ellipse(ctx, 0, 2, 13, 6, 'rgba(40,40,40,0.14)');
+  box(ctx, 0.24, 0.24, 4, TIMBER);
+  const rings = Math.round(h / 4);
+  for (let i = 0; i < rings; i++) {
+    const w = 9 * (1 - (i / rings) ** 1.6 * 0.75);
+    ellipse(ctx, 0, -4 - i * 4, w, w * 0.55, hsl(HONEY[0], HONEY[1], HONEY[2] - (i % 2) * 6));
+  }
+  circle(ctx, 2, -7, 1.8, hsl(26, 40, 24));
+  if (f.snow > 0.05)
+    ellipse(ctx, 0, -4 - rings * 4 + 1, 4, 2, `rgba(250,252,255,${(0.9 * f.snow).toFixed(3)})`);
+}
+
+const hive: Form[] = [
+  sprout(42),
+  (ctx) => {
+    ellipse(ctx, 0, 2, 12, 6, 'rgba(40,40,40,0.12)');
+    box(ctx, 0.2, 0.2, 8, [38, 40, 70]);
+  },
+  (ctx, f) => skep(ctx, 16, f),
+  (ctx, f) => {
+    patch(ctx, 0.36, hsl(f.leafHue, 38, 50 + f.snow * 30));
+    for (let i = 0; i < 5 && f.season !== 'winter'; i++) {
+      const p = P(((i * 29) % 10) / 12 - 0.4, ((i * 47 + 3) % 10) / 12 - 0.4);
+      circle(ctx, p.x + f.sway, p.y - 3, 1.6, hsl(FLOWER_HUES[i]!, 70, 76));
+    }
+    skep(ctx, 22, f);
+  },
+];
+
 export const FORMS: Record<SeedKind, Form[]> = {
   stone,
   wood,
@@ -654,6 +840,9 @@ export const FORMS: Record<SeedKind, Form[]> = {
   bell,
   mill,
   lighthouse,
+  tree,
+  flowers,
+  hive,
 };
 
 /** Rough height of each form, used for occlusion and particle origins. */
@@ -666,4 +855,7 @@ export const FORM_HEIGHT: Record<SeedKind, number[]> = {
   bell: [12, 16, 38, 66],
   mill: [12, 18, 38, 52],
   lighthouse: [12, 8, 40, 60],
+  tree: [12, 14, 24, 36],
+  flowers: [12, 6, 8, 10],
+  hive: [12, 10, 22, 28],
 };

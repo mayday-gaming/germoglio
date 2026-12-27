@@ -9,6 +9,7 @@ import { isoX, isoY, TILE_H, TILE_W, toGrid } from './iso';
 import { SEA_BOTTOM, SEA_TOP } from './palette';
 import { Atmosphere, type AtmosState } from './atmosphere';
 import { HappeningLayer } from './happenings';
+import { Fauna } from './fauna';
 import { Inhabitants } from './life';
 import { Particles } from './particles';
 import { PlantLayer } from './plants';
@@ -40,6 +41,7 @@ export class Renderer {
   private sim!: Sim;
   private chunks = new ChunkLayer();
   private people = new Inhabitants();
+  private fauna = new Fauna();
   private happenings = new HappeningLayer();
   /** Photo mode hides debug overlays and edge markers. */
   photo = false;
@@ -388,6 +390,8 @@ export class Renderer {
     this.people.update(this.sim, dt, atmos.night);
     const peopleLights: import('./plants').Light[] = [];
     const people = this.people.drawables(this.sim, time, atmos.night, m, peopleLights, wishHomes);
+    this.fauna.update(this.sim, dt, atmos.night);
+    people.push(...this.fauna.drawables(this.sim, time, atmos.night, m, atmos.snow));
     this.plants.draw(ctx, this.sim, dt, time, view, m, atmos, people);
     this.drawRipples(ctx, dt);
     this.particles.draw(ctx, dt);

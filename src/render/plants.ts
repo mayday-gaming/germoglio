@@ -60,6 +60,7 @@ export interface Atmos {
   snow: number;
   /** 0..1 darkness. */
   night: number;
+  season: import('../sim/clock').Season;
 }
 
 /** A warm light in world space, drawn additively after the night tint. */
@@ -354,6 +355,7 @@ export class PlantLayer {
     f.motion = motion;
     f.gust = atmos.gust;
     f.leafHue = atmos.leafHue;
+    f.season = atmos.season;
     f.snow = atmos.snow;
     f.night = atmos.night;
     f.glow = 0.3 + 0.7 * atmos.night;
