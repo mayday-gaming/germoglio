@@ -494,9 +494,15 @@ export class PlantLayer {
     const sy = rise * within;
     const sx = (1 + (1 - Math.min(1, rise)) * 0.35) * within;
     ctx.globalAlpha = Math.min(1, growK * 3);
-    ctx.scale(sx, Math.max(0.001, sy));
+    // Wilted plants droop and fade; frozen sprouts turn pale (where the browser supports filters).
+    const droop = p.wilted ? 0.92 : 1;
+    ctx.scale(sx, Math.max(0.001, sy * droop));
+    if (p.wilted) ctx.filter = 'saturate(0.25) sepia(0.4) brightness(0.92)';
+    else if (p.frozen) ctx.filter = 'saturate(0.35) brightness(1.1)';
     formFor(p)(ctx, f);
+    ctx.filter = 'none';
     ctx.restore();
+    if (p.wilted || p.frozen) this.drawTrouble(ctx, p, c.x, c.y, time, motion);
     if (f.night > 0.02) this.collectLights(p, c.x, c.y);
 
     // Taller terrain in front must stay in front.
@@ -509,6 +515,46 @@ export class PlantLayer {
         if (!t || t.level <= lvl || isWater(t.kind)) continue;
         drawTile(ctx, island, p.gx + i, p.gy + j);
       }
+  }
+
+  /** A small sign over a plant in trouble: a thirsty drop, or a snowflake. */
+  private drawTrouble(
+    ctx: CanvasRenderingContext2D,
+    p: Plant,
+    x: number,
+    y: number,
+    time: number,
+    motion: number,
+  ) {
+    const top = y - heightOf(p) - 12 + Math.sin(time * 2.2 + x) * 1.5 * motion;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath();
+    ctx.arc(x, top, 7, 0, Math.PI * 2);
+    ctx.fill();
+    if (p.wilted) {
+      // An empty water drop.
+      ctx.strokeStyle = 'hsl(200, 55%, 50%)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, top - 4.5);
+      ctx.quadraticCurveTo(x + 3.6, top, x + 2.6, top + 2);
+      ctx.arc(x, top + 1.6, 2.7, 0.2, Math.PI - 0.2);
+      ctx.quadraticCurveTo(x - 3.6, top, x, top - 4.5);
+      ctx.stroke();
+    } else {
+      // A snowflake.
+      ctx.strokeStyle = 'hsl(205, 60%, 58%)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.moveTo(x - Math.cos(a) * 4.5, top - Math.sin(a) * 4.5);
+        ctx.lineTo(x + Math.cos(a) * 4.5, top + Math.sin(a) * 4.5);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /** Where this plant glows at night: windows, lanterns, beacons. */

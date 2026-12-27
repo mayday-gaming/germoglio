@@ -481,6 +481,7 @@ export class Director {
       const def = WISHES.find((d) => d.id === w.wish)!;
       this.write({ title: 'Desiderio esaudito', text: def.granted, rarity: 'wish', kind: w.wish });
       this.sim.events.push({ type: 'wishGranted', wish: w, text: def.granted });
+      this.sim.stats.wishes++;
       // A thank-you: a seed of the thing itself and one surprise.
       const related: Partial<Record<WishId, SeedKind>> = {
         seaTower: 'stone',

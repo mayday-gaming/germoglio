@@ -1,0 +1,354 @@
+import type { FormId } from '../data/combos';
+import type { SeedKind } from '../data/seeds';
+import type { Biome } from '../../world/biomes';
+
+/**
+ * Quests, levels and achievements: plain data, so they are easy to tune.
+ * Texts come in Italian and English, built from the quest's parameters.
+ */
+
+export type Tier = 1 | 2 | 3;
+
+/** What a quest asks for. */
+export type Goal =
+  | { type: 'grow'; seed: SeedKind; stage: number; count: number; biome?: Biome }
+  | { type: 'form'; form: FormId; count: number }
+  | { type: 'stat'; stat: 'pollen' | 'wishes' | 'planted' | 'watered'; count: number }
+  | { type: 'lands'; count: number }
+  | { type: 'events'; count: number }
+  | { type: 'vitality'; target: number };
+
+export interface QuestTemplate {
+  id: string;
+  /** Lowest village level at which it may appear. */
+  minLevel: number;
+  /** Build the goal for a tier; return null if it cannot make sense right now. */
+  goal: (tier: Tier, ctx: QuestContext) => Goal | null;
+}
+
+export interface QuestContext {
+  discovered: Set<SeedKind>;
+  /** Biomes found so far (except home). */
+  biomes: Biome[];
+  vitality: number;
+  frontier: boolean;
+  pick: <T>(arr: readonly T[]) => T;
+}
+
+const by = <T>(tier: Tier, values: [T, T, T]): T => values[tier - 1]!;
+
+export const QUESTS: QuestTemplate[] = [
+  {
+    id: 'houses',
+    minLevel: 1,
+    goal: (t) => ({ type: 'grow', seed: 'wood', stage: 2, count: by(t, [2, 4, 6]) }),
+  },
+  {
+    id: 'gardens',
+    minLevel: 1,
+    goal: (t) => ({ type: 'grow', seed: 'moss', stage: 2, count: by(t, [2, 4, 7]) }),
+  },
+  {
+    id: 'lanterns',
+    minLevel: 1,
+    goal: (t) => ({ type: 'grow', seed: 'glass', stage: 2, count: by(t, [1, 2, 4]) }),
+  },
+  {
+    id: 'towers',
+    minLevel: 1,
+    goal: (t) => ({ type: 'grow', seed: 'stone', stage: 3, count: by(t, [1, 2, 3]) }),
+  },
+  {
+    id: 'ponds',
+    minLevel: 1,
+    goal: (t) => ({ type: 'grow', seed: 'water', stage: 3, count: by(t, [1, 2, 3]) }),
+  },
+  {
+    id: 'pollen',
+    minLevel: 1,
+    goal: (t) => ({ type: 'stat', stat: 'pollen', count: by(t, [4, 10, 18]) }),
+  },
+  {
+    id: 'watering',
+    minLevel: 1,
+    goal: (t) => ({ type: 'stat', stat: 'watered', count: by(t, [5, 12, 25]) }),
+  },
+  {
+    id: 'arch',
+    minLevel: 2,
+    goal: (t) => ({ type: 'form', form: 'arch', count: by(t, [1, 1, 2]) }),
+  },
+  {
+    id: 'bridge',
+    minLevel: 2,
+    goal: (t) => ({ type: 'form', form: 'bridge', count: by(t, [1, 3, 5]) }),
+  },
+  {
+    id: 'greenroof',
+    minLevel: 2,
+    goal: (t) => ({ type: 'form', form: 'greenroof', count: by(t, [1, 2, 3]) }),
+  },
+  {
+    id: 'pier',
+    minLevel: 2,
+    goal: (t) => ({ type: 'form', form: 'pier', count: by(t, [1, 1, 2]) }),
+  },
+  {
+    id: 'flowery',
+    minLevel: 3,
+    goal: (t) => ({ type: 'form', form: 'flowery', count: by(t, [1, 1, 2]) }),
+  },
+  {
+    id: 'stonehouse',
+    minLevel: 3,
+    goal: (t) => ({ type: 'form', form: 'stonehouse', count: by(t, [1, 2, 3]) }),
+  },
+  { id: 'beacon', minLevel: 4, goal: () => ({ type: 'form', form: 'beacon', count: 1 }) },
+  {
+    id: 'wishes',
+    minLevel: 2,
+    goal: (t) => ({ type: 'stat', stat: 'wishes', count: by(t, [1, 2, 3]) }),
+  },
+  { id: 'events', minLevel: 2, goal: (t) => ({ type: 'events', count: by(t, [3, 6, 10]) }) },
+  {
+    id: 'vitality',
+    minLevel: 2,
+    goal: (t, c) => ({
+      type: 'vitality',
+      target: Math.ceil(c.vitality * by(t, [1.15, 1.3, 1.5]) + by(t, [4, 8, 14])),
+    }),
+  },
+  { id: 'land', minLevel: 2, goal: (_t, c) => (c.frontier ? { type: 'lands', count: 1 } : null) },
+  {
+    id: 'biome',
+    minLevel: 2,
+    goal: (t, c) =>
+      c.biomes.length
+        ? {
+            type: 'grow',
+            seed: c.pick(['wood', 'moss', 'glass'] as const),
+            stage: 2,
+            count: by(t, [1, 2, 3]),
+            biome: c.pick(c.biomes),
+          }
+        : null,
+  },
+  {
+    id: 'rare',
+    minLevel: 3,
+    goal: (_t, c) => {
+      const rare = (['mill', 'bell', 'lighthouse'] as const).filter((k) => c.discovered.has(k));
+      return rare.length ? { type: 'grow', seed: c.pick(rare), stage: 3, count: 1 } : null;
+    },
+  },
+];
+
+/** Chance that a quest comes with a deadline (and an extra star). */
+export const TIMED_CHANCE = 0.3;
+/** Days of island time a timed quest lasts. */
+export const TIMED_DAYS = 1.5;
+
+/** Stars needed to go from level L to L + 1. */
+export const starsForLevel = (level: number) => 4 + 3 * (level - 1);
+
+export const LEVEL_TITLES = {
+  it: [
+    'Radura',
+    'Borgo',
+    'Villaggio',
+    'Paese',
+    'Cittadina',
+    'Città dei germogli',
+    'Città dei venti',
+    'Città delle lanterne',
+    'Arcipelago in fiore',
+    'Arcipelago dei sogni',
+  ],
+  en: [
+    'Clearing',
+    'Hamlet',
+    'Village',
+    'Small town',
+    'Town',
+    'City of sprouts',
+    'City of winds',
+    'City of lanterns',
+    'Blooming archipelago',
+    'Archipelago of dreams',
+  ],
+};
+
+/** Quest slots by level. */
+export const slotsFor = (level: number) => 3 + (level >= 4 ? 1 : 0) + (level >= 8 ? 1 : 0);
+
+/** Which quest tiers a level may draw, with weights. */
+export const tiersFor = (level: number): [Tier, number][] =>
+  level <= 2
+    ? [[1, 1]]
+    : level <= 5
+      ? [
+          [1, 2],
+          [2, 2],
+        ]
+      : [
+          [1, 1],
+          [2, 2],
+          [3, 2],
+        ];
+
+// ---------- Achievements ----------
+
+export interface AchievementDef {
+  id: string;
+  stars: number;
+  it: [string, string];
+  en: [string, string];
+}
+
+/** Checks live in the Village class (they need the simulation); here only names and rewards. */
+export const ACHIEVEMENTS: AchievementDef[] = [
+  {
+    id: 'firstSeed',
+    stars: 1,
+    it: ['Primo seme', 'Pianta il tuo primo seme'],
+    en: ['First seed', 'Plant your first seed'],
+  },
+  {
+    id: 'firstMature',
+    stars: 1,
+    it: ['Prima fioritura', 'Fai maturare una pianta'],
+    en: ['First bloom', 'Grow a plant to maturity'],
+  },
+  {
+    id: 'firstCombo',
+    stars: 1,
+    it: ['Buoni vicini', 'Ottieni la prima combinazione'],
+    en: ['Good neighbours', 'Make your first combination'],
+  },
+  {
+    id: 'firstBridge',
+    stars: 2,
+    it: ['Da riva a riva', 'Completa un ponte'],
+    en: ['Shore to shore', 'Finish a bridge'],
+  },
+  {
+    id: 'arch',
+    stars: 1,
+    it: ['La porta del villaggio', 'Costruisci un arco'],
+    en: ['Village gate', 'Build an arch'],
+  },
+  {
+    id: 'rare1',
+    stars: 1,
+    it: ['Seme raro', 'Scopri un seme raro'],
+    en: ['Rare seed', 'Find a rare seed'],
+  },
+  {
+    id: 'rare3',
+    stars: 3,
+    it: ['Collezionista', 'Scopri tutti e tre i semi rari'],
+    en: ['Collector', 'Find all three rare seeds'],
+  },
+  {
+    id: 'lands3',
+    stars: 2,
+    it: ['Oltre la nebbia', 'Scopri 3 nuove terre'],
+    en: ['Beyond the fog', 'Find 3 new lands'],
+  },
+  {
+    id: 'lands8',
+    stars: 3,
+    it: ['Esploratore', 'Scopri 8 nuove terre'],
+    en: ['Explorer', 'Find 8 new lands'],
+  },
+  {
+    id: 'houses10',
+    stars: 2,
+    it: ['Dieci tetti', 'Abbi 10 case'],
+    en: ['Ten roofs', 'Have 10 houses'],
+  },
+  {
+    id: 'plants50',
+    stars: 2,
+    it: ['Giardiniere', 'Abbi 50 piante'],
+    en: ['Gardener', 'Have 50 plants'],
+  },
+  {
+    id: 'pollen50',
+    stars: 2,
+    it: ['Mani di polline', 'Raccogli 50 pollini'],
+    en: ['Pollen hands', 'Collect 50 pollen'],
+  },
+  {
+    id: 'pollen200',
+    stars: 3,
+    it: ['Ape instancabile', 'Raccogli 200 pollini'],
+    en: ['Tireless bee', 'Collect 200 pollen'],
+  },
+  {
+    id: 'wishes5',
+    stars: 2,
+    it: ['Buon vicino', 'Esaudisci 5 desideri'],
+    en: ['Kind neighbour', 'Grant 5 wishes'],
+  },
+  {
+    id: 'wishes20',
+    stars: 3,
+    it: ['Il cuore del villaggio', 'Esaudisci 20 desideri'],
+    en: ['Heart of the village', 'Grant 20 wishes'],
+  },
+  {
+    id: 'kinds10',
+    stars: 2,
+    it: ['Occhi aperti', 'Vedi 10 tipi di eventi'],
+    en: ['Eyes open', 'See 10 kinds of events'],
+  },
+  {
+    id: 'legendary',
+    stars: 3,
+    it: ['Leggenda', 'Assisti a un evento leggendario'],
+    en: ['Legend', 'Witness a legendary event'],
+  },
+  {
+    id: 'cliffLight',
+    stars: 2,
+    it: ['Guardiano della scogliera', 'Un faro sulla Scogliera'],
+    en: ['Cliff keeper', 'A lighthouse on the Cliffs'],
+  },
+  {
+    id: 'birchMill',
+    stars: 2,
+    it: ['Pane del bosco', 'Un mulino nel Bosco di betulle'],
+    en: ['Woodland bread', 'A windmill in the Birch wood'],
+  },
+  {
+    id: 'snowBell',
+    stars: 2,
+    it: ['Campana di neve', 'Un campanile sull’Altopiano innevato'],
+    en: ['Snow bell', 'A bell tower on the Snowy plateau'],
+  },
+  {
+    id: 'marshGlass',
+    stars: 2,
+    it: ['Serra nella nebbia', 'Una serra nella Palude'],
+    en: ['Greenhouse in the mist', 'A greenhouse in the Marsh'],
+  },
+  {
+    id: 'winterWarm',
+    stars: 2,
+    it: ['Inverno tiepido', 'Tieni al caldo 3 germogli d’inverno'],
+    en: ['Warm winter', 'Keep 3 sprouts warm in winter'],
+  },
+  {
+    id: 'level5',
+    stars: 0,
+    it: ['Paese', 'Raggiungi il livello 5'],
+    en: ['Small town', 'Reach level 5'],
+  },
+  {
+    id: 'level10',
+    stars: 0,
+    it: ['Arcipelago', 'Raggiungi il livello 10'],
+    en: ['Archipelago', 'Reach level 10'],
+  },
+];
