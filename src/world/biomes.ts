@@ -4,6 +4,8 @@ export type Biome = 'home' | 'meadow' | 'cliffs' | 'marsh' | 'birch' | 'snowy';
 
 export interface BiomeDef {
   name: string;
+  /** "Of this place", for sentences: "della Palude". */
+  of: string;
   /** Seeds given when the land appears. */
   gift: Partial<Record<SeedKind, number>>;
   /** Island shape: size of the land, overall height, roughness. */
@@ -21,6 +23,7 @@ export interface BiomeDef {
 export const BIOMES: Record<Biome, BiomeDef> = {
   home: {
     name: 'Isola di casa',
+    of: 'dell’isola di casa',
     gift: {},
     radius: 0.33,
     lift: 0,
@@ -31,6 +34,7 @@ export const BIOMES: Record<Biome, BiomeDef> = {
   },
   meadow: {
     name: 'Prateria',
+    of: 'della Prateria',
     gift: { moss: 3, wood: 2 },
     radius: 0.27,
     lift: -0.02,
@@ -41,6 +45,7 @@ export const BIOMES: Record<Biome, BiomeDef> = {
   },
   cliffs: {
     name: 'Scogliera',
+    of: 'della Scogliera',
     gift: { stone: 3, lighthouse: 1 },
     radius: 0.25,
     lift: 0.16,
@@ -51,6 +56,7 @@ export const BIOMES: Record<Biome, BiomeDef> = {
   },
   marsh: {
     name: 'Palude',
+    of: 'della Palude',
     gift: { water: 3, glass: 2 },
     radius: 0.3,
     lift: -0.05,
@@ -61,6 +67,7 @@ export const BIOMES: Record<Biome, BiomeDef> = {
   },
   birch: {
     name: 'Bosco di betulle',
+    of: 'del Bosco di betulle',
     gift: { wood: 3, mill: 1 },
     radius: 0.28,
     lift: 0.03,
@@ -71,6 +78,7 @@ export const BIOMES: Record<Biome, BiomeDef> = {
   },
   snowy: {
     name: 'Altopiano innevato',
+    of: 'dell’Altopiano innevato',
     gift: { glass: 2, bell: 1 },
     radius: 0.26,
     lift: 0.2,

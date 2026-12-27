@@ -489,6 +489,22 @@ export class AudioEngine {
     o.stop(t + 0.2);
   }
 
+  /** A small musical signature for world events, richer for rarer ones. */
+  happening(rarity: 'common' | 'unusual' | 'rare' | 'legendary') {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const base = this.chord[0]! + 12;
+    if (rarity === 'common') {
+      this.pluck(base + 7, t, 0.04, this.sfxBus, true);
+      return;
+    }
+    const steps =
+      rarity === 'unusual' ? [0, 7] : rarity === 'rare' ? [0, 4, 7, 11] : [0, 4, 7, 11, 14, 19];
+    steps.forEach((d, i) => this.pluck(base + d, t + i * 0.16, 0.06, this.sfxBus, true));
+    if (rarity === 'legendary') this.bell(t + 1, 0.8);
+  }
+
   ringBell() {
     const ctx = this.ready();
     if (ctx) this.bell(ctx.currentTime + 0.05, 0.7);

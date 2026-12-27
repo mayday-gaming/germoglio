@@ -2,7 +2,9 @@ import { t } from '../i18n';
 import { BASE_SEEDS, SEED_ORDER, SEEDS, type SeedKind } from '../sim/data/seeds';
 import type { AudioSettings } from '../audio/engine';
 import type { Clock } from '../sim/clock';
-import { SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN } from './icons';
+import type { DiaryEntry, Wish } from '../sim/events/director';
+import { EVENT_KINDS } from '../sim/events/data';
+import { BOOK, CAMERA, CLOSE, SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN, WISH } from './icons';
 
 export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | null;
 
@@ -39,6 +41,13 @@ export interface Hud {
   setVitality: (progress: number, lands: number) => void;
   /** A new land appeared: a longer, happier message. */
   announce: (title: string, detail: string) => void;
+  /** Quiet caption at the top for notable events. */
+  caption: (text: string) => void;
+  setWishes: (wishes: Wish[]) => void;
+  /** Refresh the diary if it is open (cheap otherwise). */
+  setDiary: (entries: DiaryEntry[], seen: Set<string>) => void;
+  welcome: (lines: string[]) => void;
+  showPhoto: (dataUrl: string) => void;
 }
 
 interface HudOptions {
@@ -47,6 +56,9 @@ interface HudOptions {
   onToolChange: (tool: Tool) => void;
   audio: AudioSettings;
   onAudioChange: (s: Partial<AudioSettings>) => void;
+  onWish: (wish: Wish) => void;
+  onPhotoMode: (on: boolean) => void;
+  onShoot: () => void;
 }
 
 /** Quiet overlay: title, world seed, the seed pouch, toasts and the inspect card. */
@@ -74,8 +86,36 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <span class="vital-bar"><b></b></span>
       <span class="vital-text"></span>
     </button>
+    <div class="wishes" aria-live="polite"></div>
     <div class="banner" role="status" aria-live="polite"><strong></strong><span></span></div>
+    <p class="caption" aria-live="polite"></p>
+    <section class="diary" aria-label="${t.diary}" aria-hidden="true">
+      <header><h2>${t.diary}</h2><button class="icon-btn close-diary" aria-label="${t.close}">${CLOSE}</button></header>
+      <nav class="tabs" role="tablist">
+        <button role="tab" class="tab on" data-tab="pages" aria-selected="true">${t.pages}</button>
+        <button role="tab" class="tab" data-tab="collection" aria-selected="false">${t.collection}</button>
+      </nav>
+      <div class="pages"></div>
+      <div class="collection" hidden></div>
+    </section>
+    <div class="photo-bar">
+      <button class="shutter" aria-label="${t.shoot}"><span></span></button>
+      <button class="icon-btn close-photo" aria-label="${t.close}">${CLOSE}</button>
+    </div>
+    <div class="photo-preview" aria-hidden="true">
+      <img alt="" />
+      <p>${t.savePhoto}</p>
+      <div><a class="pill download" download="germoglio.jpg">${t.download}</a><button class="pill close-preview">${t.close}</button></div>
+    </div>
+    <div class="welcome" role="dialog" aria-label="${t.welcome}" aria-hidden="true">
+      <h2>${t.welcome}</h2>
+      <ul></ul>
+      <button class="pill close-welcome">${t.close}</button>
+    </div>
+    <div class="flash"></div>
     <div class="sound">
+      <button class="icon-btn open-diary" aria-label="${t.diary}" title="${t.diary}">${BOOK}</button>
+      <button class="icon-btn open-photo" aria-label="${t.photo}" title="${t.photo}">${CAMERA}</button>
       <button class="icon-btn mute" aria-label="${t.mute}" title="${t.mute}"></button>
       <button class="icon-btn open-vol" aria-label="${t.soundSettings}" title="${t.soundSettings}" aria-expanded="false">${SPEAKER.sliders}</button>
       <div class="vol" role="group" aria-label="${t.soundSettings}">
@@ -158,6 +198,106 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     toastEl.classList.add('show');
     toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), 4200);
   });
+
+  // ---- Wishes ----
+  const wishBox = $('.wishes');
+  let wishList: Wish[] = [];
+  wishBox.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-wish]');
+    const w = b && wishList.find((x) => String(x.id) === b.dataset.wish);
+    if (w) opts.onWish(w);
+  });
+
+  // ---- Diary ----
+  const diary = $('.diary');
+  const pagesEl = $('.pages');
+  const collEl = $('.collection');
+  let diaryEntries: DiaryEntry[] = [];
+  let diarySeen = new Set<string>();
+  let diaryKey = '';
+  const esc = (x: string) => x.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const paintDiary = () => {
+    const key = `${diaryEntries.length}|${diarySeen.size}`;
+    if (key === diaryKey) return;
+    diaryKey = key;
+    pagesEl.innerHTML = diaryEntries.length
+      ? [...diaryEntries]
+          .reverse()
+          .map(
+            (d) => `<article class="entry ${d.rarity}">
+              <p class="when">${esc(t.day(d.day))} · ${esc(t.seasons[d.season as keyof typeof t.seasons] ?? d.season)} · <span>${esc(t.rarity[d.rarity])}</span></p>
+              <h3>${esc(d.title)}</h3>
+              <p>${esc(d.text)}</p>
+            </article>`,
+          )
+          .join('')
+      : `<p class="empty">${t.emptyDiary}</p>`;
+    const kinds = [
+      ...EVENT_KINDS.map((k) => ({ id: k.id, title: k.title, rarity: k.rarity })),
+      { id: 'travelerGift', title: 'Il dono del viandante', rarity: 'rare' as const },
+    ];
+    const found = kinds.filter((k) => diarySeen.has(k.id)).length;
+    collEl.innerHTML = `<p class="count">${t.found(found, kinds.length)}</p><div class="grid">${kinds
+      .map((k) => {
+        const seen = diarySeen.has(k.id);
+        const hidden = !seen && (k.rarity === 'rare' || k.rarity === 'legendary');
+        return `<div class="card ${k.rarity} ${seen ? 'seen' : 'unseen'}"><span class="dot"></span><b>${hidden ? '???' : esc(k.title)}</b><small>${seen ? esc(t.rarity[k.rarity]) : t.unknown}</small></div>`;
+      })
+      .join('')}</div>`;
+  };
+  const openDiary = (open: boolean) => {
+    diary.classList.toggle('open', open);
+    diary.setAttribute('aria-hidden', String(!open));
+    if (open) {
+      diaryKey = '';
+      paintDiary();
+    }
+  };
+  $('.open-diary').addEventListener('click', () => openDiary(!diary.classList.contains('open')));
+  $('.close-diary').addEventListener('click', () => openDiary(false));
+  root.querySelectorAll<HTMLButtonElement>('.tab').forEach((tab) =>
+    tab.addEventListener('click', () => {
+      const pages = tab.dataset.tab === 'pages';
+      root.querySelectorAll<HTMLButtonElement>('.tab').forEach((x) => {
+        const on = x === tab;
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-selected', String(on));
+      });
+      pagesEl.hidden = !pages;
+      collEl.hidden = pages;
+    }),
+  );
+
+  // ---- Photo mode ----
+  const preview = $('.photo-preview');
+  const setPhoto = (on: boolean) => {
+    root.classList.toggle('photo', on);
+    opts.onPhotoMode(on);
+  };
+  $('.open-photo').addEventListener('click', () => setPhoto(true));
+  $('.close-photo').addEventListener('click', () => setPhoto(false));
+  $('.shutter').addEventListener('click', () => {
+    const flash = $('.flash');
+    flash.classList.remove('go');
+    void flash.offsetWidth;
+    flash.classList.add('go');
+    opts.onShoot();
+  });
+  $('.close-preview').addEventListener('click', () => {
+    preview.classList.remove('show');
+    preview.setAttribute('aria-hidden', 'true');
+  });
+
+  // ---- Welcome back ----
+  const welcomeEl = $('.welcome');
+  $('.close-welcome').addEventListener('click', () => {
+    welcomeEl.classList.remove('show');
+    welcomeEl.setAttribute('aria-hidden', 'true');
+  });
+
+  // ---- Caption ----
+  const captionEl = $('.caption');
+  let captionTimer = 0;
 
   // ---- Sky pill ----
   const skyEl = $('.sky');
@@ -341,6 +481,37 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       banner.classList.add('show');
       clearTimeout(bannerTimer);
       bannerTimer = window.setTimeout(() => banner.classList.remove('show'), 5200);
+    },
+    caption(text) {
+      captionEl.textContent = text;
+      captionEl.classList.add('show');
+      clearTimeout(captionTimer);
+      captionTimer = window.setTimeout(() => captionEl.classList.remove('show'), 3800);
+    },
+    setWishes(wishes) {
+      wishList = wishes;
+      wishBox.innerHTML = wishes
+        .map(
+          (w) =>
+            `<button class="wish" data-wish="${w.id}" title="${esc(w.line)}">${WISH}<span>${esc(w.line)}</span></button>`,
+        )
+        .join('');
+    },
+    setDiary(entries, seen) {
+      diaryEntries = entries;
+      diarySeen = seen;
+      if (diary.classList.contains('open')) paintDiary();
+    },
+    welcome(lines) {
+      welcomeEl.querySelector('ul')!.innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join('');
+      welcomeEl.classList.add('show');
+      welcomeEl.setAttribute('aria-hidden', 'false');
+    },
+    showPhoto(url) {
+      preview.querySelector('img')!.src = url;
+      preview.querySelector<HTMLAnchorElement>('.download')!.href = url;
+      preview.classList.add('show');
+      preview.setAttribute('aria-hidden', 'false');
     },
     setDiscovered(found, announce = false) {
       for (const b of buttons) {

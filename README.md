@@ -6,8 +6,8 @@ Germoglio is a zen, endless building game for the browser, drawn in 2D isometric
 You never place buildings: you **plant seeds**, and wind, water, light and time
 grow them into walls, houses, bridges, towers and greenhouses.
 
-> Status: **M5 – Endless** (village life lifts the fog: new islets with their own biomes).
-> Inhabitants, events and photo mode arrive in M6.
+> Status: **M6 – Life and events** (inhabitants, endless generative events, wishes, diary, photo mode, growth while away).
+> Settings, English UI and Pages deploy arrive in M7.
 
 ## Play
 
@@ -74,6 +74,27 @@ Each new land asks for a slightly livelier village. The fog over the next land t
 
 The world holds 121 lands in an 11×11 grid around the home island.
 
+## Life and events
+
+- **Inhabitants** move into houses (and keep the lighthouses, mills and bell towers). They stroll,
+  sit on bridges, go home at night and some carry a lantern.
+- **Events never repeat.** Each one is put together from parts (what, who, how, where, when, which weather)
+  and its combination is remembered so the exact same event never comes back. A director paces them:
+  something small every minute or two, something unusual every ten minutes, rare and legendary moments now and then.
+  About twenty kinds so far: flocks, butterflies, leaping fish, passing boats, hot-air balloons, rainbows,
+  lantern processions on long bridges, dolphins, petal showers, shooting stars, auroras, a whale in the clouds,
+  seeds carried by the wind, a tree of light, first snow, spring bloom, the solstice, a harvest festival,
+  and fireworks in the real last days of the year.
+- **Wishes**: inhabitants sometimes wish for something (a tower by the sea, a fountain, a green roof…).
+  Build it and they thank you with seeds. A wandering traveller who finds a home comes back with a rare seed.
+- **Diary**: every event and granted wish gets a line in the island diary, written from combinable phrases
+  that are never reused. The collection shows what you have seen; rare things stay as silhouettes.
+- **Photo mode** hides the interface and takes a picture of the island.
+- **Growth while away**: when you come back, the island has lived a little (up to half an hour of island time
+  for eight hours away) and greets you with a short summary.
+
+Debug helpers: `?event=whale` (or any event id) starts an event at once.
+
 ## Time, weather and sound
 
 - A day lasts **6 minutes**; each season lasts 4 days, so a whole year is about an hour and a half of play.
@@ -99,7 +120,8 @@ The world holds 121 lands in an 11×11 grid around the home island.
 src/
   core/    loop, seeded RNG, noise
   world/   home island, chunked world, biomes, islets and shallow ribbons
-  sim/     deterministic simulation (clock, weather, moisture, growth, combinations, pollen) and data tables
+  sim/     deterministic simulation (clock, weather, moisture, growth, combinations, pollen),
+           event director with wishes and diary, and data tables
   audio/   generative music, effects and ambience (Web Audio)
   save/    browser autosave
   render/  isometric projection, terrain cache, living-world effects, renderer
@@ -116,5 +138,5 @@ tests/     Vitest suites
 3. **M3 Combinations** ✅
 4. **M4 Atmosphere** ✅
 5. **M5 Endless** ✅
-6. M6 Life & events: inhabitants, generative event engine, photo mode, offline growth
+6. **M6 Life and events** ✅
 7. M7 Polish: saves, settings, i18n, mobile performance, Pages deploy

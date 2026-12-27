@@ -7,6 +7,7 @@ import { Renderer, type Picked, type Tone } from './render/renderer';
 import { lastSeed, loadWorld, saveWorld } from './save/storage';
 import { tickFor } from './sim/clock';
 import { MAX_STAGE, SEEDS } from './sim/data/seeds';
+import { KIND_BY_ID } from './sim/events/data';
 import { Sim, plantName, type PlantResult } from './sim/sim';
 import { createHud, type Inspect } from './ui/hud';
 import { BIOMES } from './world/biomes';
@@ -37,8 +38,20 @@ const unlockAudio = () => {
 window.addEventListener('pointerdown', unlockAudio, true);
 window.addEventListener('keydown', unlockAudio, true);
 
+let shootPending = false;
 const hud = createHud(document.getElementById('hud')!, {
   audio: audio.settings,
+  onWish: (w) => {
+    renderer.glideTo(w.gx, w.gy);
+    hud.toast(`«${w.line}»`);
+  },
+  onPhotoMode: (on) => {
+    renderer.photo = on;
+    if (on) hud.hideInspect();
+  },
+  onShoot: () => {
+    shootPending = true;
+  },
   onAudioChange: (s) => audio.setSettings(s),
   onNewIsland: () => {
     saveWorld(sim.save());
@@ -54,12 +67,15 @@ const hud = createHud(document.getElementById('hud')!, {
 function loadIsland(code: string, instant = false) {
   const next = new Sim(createWorld(code));
   const saved = loadWorld(code);
-  if (saved) next.load(saved);
+  let away: string[] | null = null;
+  if (saved && next.load(saved)) away = growWhileAway(next, saved.savedAt);
   renderer.setWorld(next, instant, () => {
     sim = next;
     hud.setPouch(sim.pouch);
     hud.setDiscovered(sim.discovered);
+    hud.setWishes(sim.director.wishes);
     hud.hideInspect();
+    if (away) hud.welcome(away);
     inspected = null;
   });
   if (instant) sim = next;
@@ -79,7 +95,44 @@ if (params.has('day') || params.has('hour')) {
   sim.tick = tickFor(Number(params.get('day')) || 1, (Number(params.get('hour')) || 9) / 24);
   sim.step(0.05);
 }
+// Debug only: `?event=whale` starts that event right away.
+if (params.has('event') && sim.director.force(params.get('event')!)) {
+  const ev = sim.director.active[sim.director.active.length - 1]!;
+  renderer.glideTo(ev.gx, ev.gy);
+}
 renderer.showMoisture = hud.tool()?.type === 'water';
+
+/**
+ * The island keeps growing while you are away: an hour away is a few
+ * minutes of island life, up to half an hour (8 hours away).
+ */
+function growWhileAway(s: Sim, savedAt: number | undefined): string[] | null {
+  if (!savedAt) return null;
+  const away = (Date.now() - savedAt) / 1000;
+  if (away < 90) return null;
+  const seconds = Math.min(1800, Math.min(away, 8 * 3600) / 16);
+  const before = new Map([...s.plants].map(([k, p]) => [k, p.stage]));
+  const day = s.clock.day;
+  const lands = s.island.revealed.size;
+  const pages = s.director.diary.length;
+  s.fastForward(seconds);
+  s.drainEvents();
+  let grew = 0;
+  let matured = 0;
+  for (const [k, p] of s.plants) {
+    const was = before.get(k);
+    if (was === undefined || p.stage > was) grew++;
+    if (p.stage === MAX_STAGE && (was ?? 0) < MAX_STAGE) matured++;
+  }
+  const lines: string[] = [];
+  if (s.clock.day > day) lines.push(t.away.days(s.clock.day - day));
+  if (grew) lines.push(t.away.grew(grew));
+  if (matured) lines.push(t.away.matured(matured));
+  if (s.island.revealed.size > lands) lines.push(t.away.lands(s.island.revealed.size - lands));
+  if (s.pollen.size) lines.push(t.away.pollen(s.pollen.size));
+  if (s.director.diary.length > pages) lines.push(t.away.pages(s.director.diary.length - pages));
+  return lines.length ? lines : [t.away.quiet];
+}
 
 function inspectInfo(p: Picked): Inspect | null {
   const plant = sim.plants.get(sim.idx(p.gx, p.gy));
@@ -147,6 +200,12 @@ function toneFor(p: Picked): Tone {
 
 attachInput(canvas, renderer.camera, {
   onTap: (sx, sy) => {
+    if (renderer.tapMarker(sx, sy)) return;
+    const wisher = renderer.pickWisher(sx, sy);
+    if (wisher) {
+      hud.toast(`«${wisher.line}»`);
+      return;
+    }
     if (tryCollect(sx, sy)) return;
     const p = renderer.pick(sx, sy);
     if (!p) {
@@ -236,7 +295,24 @@ startLoop({
         else if (e.type === 'collected') audio.collected();
         else if (e.type === 'transformed' && e.form) audio.transformed();
         else if (e.type === 'discovered') audio.discovered();
-        else if (e.type === 'revealed') {
+        else if (e.type === 'happening') {
+          audio.happening(e.ev.rarity);
+          if (e.ev.rarity !== 'common') {
+            const def = KIND_BY_ID.get(e.ev.kind);
+            hud.caption(def ? `${def.title} · ${e.ev.subject}` : e.ev.subject);
+          }
+        } else if (e.type === 'wish') {
+          hud.setWishes(sim.director.wishes);
+          hud.toast(t.wishNew);
+          audio.collected();
+        } else if (e.type === 'wishGranted') {
+          hud.setWishes(sim.director.wishes);
+          hud.announce(t.wishGranted, e.text);
+          audio.discovered();
+        } else if (e.type === 'chain') {
+          hud.announce(t.travelerGift, e.text);
+          audio.discovered();
+        } else if (e.type === 'revealed') {
           audio.discovered();
           const gifts = Object.entries(e.gift)
             .map(([k, n]) => `${n} ${SEEDS[k as keyof typeof SEEDS].name.toLowerCase()}`)
@@ -254,12 +330,21 @@ startLoop({
         }
     }
     renderer.render(frameDt, time);
+    if (shootPending) {
+      shootPending = false;
+      try {
+        hud.showPhoto(canvas.toDataURL('image/jpeg', 0.92));
+      } catch {
+        // Some browsers refuse; nothing breaks.
+      }
+    }
     // The sky pill and the soundscape follow the world a few times per second.
     skyTimer -= frameDt;
     if (skyTimer <= 0 && renderer.atmos) {
       skyTimer = 0.25;
       hud.setSky(sim.clock);
       hud.setVitality(sim.progress(), sim.island.revealed.size);
+      hud.setDiary(sim.director.diary, sim.director.seen);
       let bells = 0;
       for (const p of sim.plants.values()) if (p.kind === 'bell' && p.stage === MAX_STAGE) bells++;
       const a = renderer.atmos;

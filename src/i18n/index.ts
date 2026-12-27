@@ -38,6 +38,44 @@ const it = {
     'Fai crescere e combinare le piante: quando la barra è piena la nebbia si dirada e compare una nuova terra',
   newLand: (name: string) => `La nebbia si dirada: ${name}!`,
   gifts: (list: string) => `In dono: ${list}`,
+  diary: 'Diario dell’isola',
+  pages: 'Pagine',
+  collection: 'Collezione',
+  emptyDiary: 'Il diario è ancora bianco: le prime pagine arriveranno presto.',
+  found: (a: number, b: number) => `Scoperti ${a} di ${b}`,
+  unknown: 'Ancora da scoprire',
+  close: 'Chiudi',
+  photo: 'Modalità foto',
+  shoot: 'Scatta',
+  savePhoto: 'Tieni premuto sull’immagine per salvarla',
+  download: 'Scarica',
+  wishTitle: 'Un desiderio',
+  wishNew: 'Qualcuno sul villaggio ha un desiderio',
+  wishGranted: 'Desiderio esaudito',
+  travelerGift: 'Il dono del viandante',
+  welcome: 'Bentornato',
+  away: {
+    days: (n: number) =>
+      n === 1 ? 'È passato un giorno sull’isola.' : `Sono passati ${n} giorni sull’isola.`,
+    grew: (n: number) => (n === 1 ? 'Una pianta è cresciuta.' : `${n} piante sono cresciute.`),
+    matured: (n: number) => (n === 1 ? 'Una è diventata matura.' : `${n} sono diventate mature.`),
+    pollen: (n: number) =>
+      n === 1 ? 'Ti aspetta una bolla di polline.' : `Ti aspettano ${n} bolle di polline.`,
+    lands: (n: number) =>
+      n === 1
+        ? 'La nebbia si è diradata su una nuova terra.'
+        : `La nebbia si è diradata su ${n} nuove terre.`,
+    pages: (n: number) =>
+      n === 1 ? 'Il diario ha una pagina nuova.' : `Il diario ha ${n} pagine nuove.`,
+    quiet: 'L’isola ha dormito tranquilla.',
+  },
+  rarity: {
+    common: 'Comune',
+    unusual: 'Insolito',
+    rare: 'Raro',
+    legendary: 'Leggendario',
+    wish: 'Desiderio',
+  },
 };
 
 export type Strings = typeof it;
@@ -81,6 +119,41 @@ const en: Strings = {
     'Grow and combine plants: when the bar is full the fog lifts and a new land appears',
   newLand: (name: string) => `The fog lifts: ${name}!`,
   gifts: (list: string) => `Gifts: ${list}`,
+  diary: 'Island diary',
+  pages: 'Pages',
+  collection: 'Collection',
+  emptyDiary: 'The diary is still blank: the first pages will come soon.',
+  found: (a: number, b: number) => `Found ${a} of ${b}`,
+  unknown: 'Not found yet',
+  close: 'Close',
+  photo: 'Photo mode',
+  shoot: 'Take photo',
+  savePhoto: 'Press and hold the picture to save it',
+  download: 'Download',
+  wishTitle: 'A wish',
+  wishNew: 'Someone in the village has a wish',
+  wishGranted: 'Wish granted',
+  travelerGift: 'The traveller’s gift',
+  welcome: 'Welcome back',
+  away: {
+    days: (n: number) =>
+      n === 1 ? 'A day went by on the island.' : `${n} days went by on the island.`,
+    grew: (n: number) => (n === 1 ? 'One plant grew.' : `${n} plants grew.`),
+    matured: (n: number) => (n === 1 ? 'One reached maturity.' : `${n} reached maturity.`),
+    pollen: (n: number) =>
+      n === 1 ? 'A pollen bubble is waiting for you.' : `${n} pollen bubbles are waiting for you.`,
+    lands: (n: number) =>
+      n === 1 ? 'The fog lifted over a new land.' : `The fog lifted over ${n} new lands.`,
+    pages: (n: number) => (n === 1 ? 'The diary has a new page.' : `The diary has ${n} new pages.`),
+    quiet: 'The island slept peacefully.',
+  },
+  rarity: {
+    common: 'Common',
+    unusual: 'Unusual',
+    rare: 'Rare',
+    legendary: 'Legendary',
+    wish: 'Wish',
+  },
 };
 
 export const strings = { it, en };
