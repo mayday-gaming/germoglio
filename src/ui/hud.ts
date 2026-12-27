@@ -230,6 +230,8 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
           ${(['auto', 'high', 'light'] as const).map((q) => `<button role="radio" data-quality="${q}">${t.quality[q]}</button>`).join('')}
         </div>
         <label class="check"><input id="set-motion" type="checkbox" /> ${t.reducedMotion}</label>
+        <h3>${t.playing}</h3>
+        <label class="check"><input id="set-auto" type="checkbox" /> ${t.autoCollect}</label>
         <h3>${t.language}</h3>
         <div class="seg" role="radiogroup" aria-label="${t.language}">
           <button role="radio" data-lang="it">Italiano</button><button role="radio" data-lang="en">English</button>
@@ -345,6 +347,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       b.classList.toggle('on', on);
       b.setAttribute('aria-checked', String(on));
     });
+    $<HTMLInputElement>('#set-auto').checked = settings.autoCollect;
     const motion = $<HTMLInputElement>('#set-motion');
     motion.checked =
       settings.reducedMotion ??
@@ -368,6 +371,9 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     b.addEventListener('click', () => {
       if (b.dataset.lang !== settings.lang) change({ lang: b.dataset.lang as Settings['lang'] });
     }),
+  );
+  $<HTMLInputElement>('#set-auto').addEventListener('change', (e) =>
+    change({ autoCollect: (e.target as HTMLInputElement).checked }),
   );
   $<HTMLInputElement>('#set-motion').addEventListener('change', (e) =>
     change({ reducedMotion: (e.target as HTMLInputElement).checked }),

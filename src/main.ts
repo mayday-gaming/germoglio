@@ -81,6 +81,7 @@ const hud = createHud(document.getElementById('hud')!, {
     }
     if (p.quality) renderer.setQuality(p.quality);
     if (p.reducedMotion !== undefined) applyMotion();
+    if (p.autoCollect !== undefined) sim.autoCollect = p.autoCollect;
   },
   onExport: () => {
     const save = sim.save();
@@ -207,6 +208,7 @@ function showWorld(
 ) {
   renderer.setWorld(next, instant, () => {
     sim = next;
+    sim.autoCollect = settings.autoCollect;
     hud.setPouch(sim.pouch);
     hud.setDiscovered(sim.discovered);
     hud.setWishes(sim.director.wishes);
@@ -214,6 +216,7 @@ function showWorld(
     if (away) hud.welcome(away, title);
     inspected = null;
   });
+  next.autoCollect = settings.autoCollect;
   if (instant) sim = next;
   hud.setSeed(code);
 }
@@ -608,6 +611,20 @@ startLoop({
   render: (_alpha, frameDt, time) => {
     const events = sim.drainEvents();
     if (events.length) {
+      // Bubbles that collected themselves fly to the pouch from where they floated.
+      for (const e of events)
+        if (e.type === 'collected' && e.auto) {
+          const from =
+            renderer.pollenScreen({ gx: e.gx, gy: e.gy }) ??
+            (() => {
+              const a = anchorOf({ gx: e.gx, gy: e.gy });
+              return { x: a.x, y: a.y - 40 };
+            })();
+          const kind = e.kind;
+          const amount = e.amount;
+          const pouch = { ...sim.pouch };
+          requestAnimationFrame(() => hud.flyReward(from, kind, amount, pouch));
+        }
       renderer.handleEvents(events);
       for (const e of events) {
         if (e.type === 'planted' || e.type === 'stacked') audio.planted(e.kind);

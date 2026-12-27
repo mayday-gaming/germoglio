@@ -113,7 +113,7 @@ export type SimEvent =
   | { type: 'sown'; gx: number; gy: number; kind: SeedKind }
   | { type: 'reward'; gx: number; gy: number; kind: SeedKind; amount: number }
   | { type: 'pollen'; gx: number; gy: number; kind: SeedKind }
-  | { type: 'collected'; gx: number; gy: number; kind: SeedKind; amount: number }
+  | { type: 'collected'; gx: number; gy: number; kind: SeedKind; amount: number; auto?: boolean }
   | { type: 'pollenLost'; gx: number; gy: number; kind: SeedKind }
   | { type: 'discovered'; kind: SeedKind }
   | { type: 'happening'; ev: Happening }
@@ -242,6 +242,8 @@ const BRAMBLE_CREEP = 120;
 const BRAMBLE_SLOW = 0.6;
 /** The daily challenge grows twice as fast, so a round fits a coffee break. */
 const CHALLENGE_SPEED = 2;
+/** Seconds a bubble waits for a tap before flying to the pouch on its own. */
+const AUTO_COLLECT = 4;
 /** Beehives double the pollen gathered within this many tiles. */
 const HIVE_RADIUS = 2;
 const REVEAL_GAP = 30; // seconds between two new lands, at least
@@ -325,6 +327,8 @@ export class Sim {
   /** Set for the daily challenge: a small island with counted seeds and one goal. */
   challenge: ChallengeGoal | null = null;
   challengeDone = false;
+  /** Pollen goes to the pouch by itself (a setting; tapping still works). */
+  autoCollect = true;
   /** Houses, their wishes and districts. */
   hood: Neighbourhood;
   /** Wonders and the herbarium. */
@@ -606,7 +610,7 @@ export class Sim {
   }
 
   /** Collect the pollen bubble floating over a tile. */
-  collect(gx: number, gy: number): SeedKind | null {
+  collect(gx: number, gy: number, auto = false): SeedKind | null {
     const i = this.idx(gx, gy);
     const pol = this.pollen.get(i);
     if (!pol) return null;
@@ -615,7 +619,7 @@ export class Sim {
     this.pouch[pol.kind] += amount;
     this.stats.pollen += amount;
     if (amount > 1) this.stats.honey++;
-    this.events.push({ type: 'collected', gx, gy, kind: pol.kind, amount });
+    this.events.push({ type: 'collected', gx, gy, kind: pol.kind, amount, auto });
     if (!this.discovered.has(pol.kind)) {
       this.discovered.add(pol.kind);
       this.events.push({ type: 'discovered', kind: pol.kind });
@@ -915,6 +919,15 @@ export class Sim {
   private expirePollen() {
     const limit = POLLEN_LIFETIME * TICKS_PER_SECOND;
     for (const [k, pol] of [...this.pollen.entries()].sort((a, b) => a[0] - b[0])) {
+      // Bubbles nobody taps drift into the pouch by themselves after a few seconds.
+      if (
+        this.autoCollect &&
+        this.plants.has(k) &&
+        this.tick - pol.born >= AUTO_COLLECT * TICKS_PER_SECOND
+      ) {
+        this.collect(k % this.size, (k / this.size) | 0, true);
+        continue;
+      }
       if (this.tick - pol.born < limit && this.plants.has(k)) continue;
       this.pollen.delete(k);
       this.events.push({

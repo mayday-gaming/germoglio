@@ -7,10 +7,12 @@ export interface Settings {
   /** null = follow the system preference. */
   reducedMotion: boolean | null;
   lang: Lang;
+  /** Pollen bubbles fly to the pouch by themselves. */
+  autoCollect: boolean;
 }
 
 const KEY = 'germoglio:settings';
-const DEFAULTS: Settings = { quality: 'auto', reducedMotion: null, lang: 'it' };
+const DEFAULTS: Settings = { quality: 'auto', reducedMotion: null, lang: 'it', autoCollect: true };
 
 export function loadSettings(): Settings {
   try {

@@ -172,6 +172,7 @@ describe('pollen', () => {
 
   it('appears over mature plants, can be collected, and fades if ignored', () => {
     const sim = new Sim(island);
+    sim.autoCollect = false;
     sim.plant(x, y, 'stone');
     ripen(sim);
     run(sim, 35);
@@ -187,6 +188,18 @@ describe('pollen', () => {
     expect(events.some((e) => e.type === 'pollenLost') || !sim.pollen.has(sim.idx(x, y))).toBe(
       true,
     );
+  });
+
+  it('flies to the pouch by itself when gathering is automatic', () => {
+    const sim = new Sim(island);
+    sim.plant(x, y, 'stone');
+    ripen(sim);
+    const start = sim.stats.pollen;
+    run(sim, 120);
+    expect(sim.stats.pollen).toBeGreaterThan(start);
+    const events = sim.drainEvents();
+    expect(events.some((e) => e.type === 'collected' && e.auto)).toBe(true);
+    expect(events.some((e) => e.type === 'pollenLost')).toBe(false);
   });
 
   it('lets an arch discover the bell seed', () => {
