@@ -29,3 +29,12 @@ export function lastSeed(): string | null {
     return null;
   }
 }
+
+/** Forget one island's save (start it over). */
+export function forgetWorld(seed: string) {
+  try {
+    localStorage.removeItem(KEY(seed));
+  } catch {
+    // Nothing stored anyway.
+  }
+}

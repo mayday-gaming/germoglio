@@ -1,9 +1,12 @@
-import { t } from '../i18n';
-import { BASE_SEEDS, SEED_ORDER, SEEDS, type SeedKind } from '../sim/data/seeds';
+import { lang, t } from '../i18n';
+import { BASE_SEEDS, SEED_ORDER, type SeedKind } from '../sim/data/seeds';
 import type { AudioSettings } from '../audio/engine';
+import type { Settings } from '../settings';
 import type { Clock } from '../sim/clock';
 import type { DiaryEntry, Wish } from '../sim/events/director';
 import { EVENT_KINDS } from '../sim/events/data';
+import { eventTitle, seedName, wishLine } from '../i18n/content';
+import { dataUrlToBlob, offerFile } from './files';
 import { BOOK, CAMERA, CLOSE, SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN, WISH } from './icons';
 
 export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | null;
@@ -59,6 +62,11 @@ interface HudOptions {
   onWish: (wish: Wish) => void;
   onPhotoMode: (on: boolean) => void;
   onShoot: () => void;
+  settings: Settings;
+  onSettings: (s: Partial<Settings>) => void;
+  onExport: () => void;
+  onImport: (file: File) => void;
+  onRestart: () => void;
 }
 
 /** Quiet overlay: title, world seed, the seed pouch, toasts and the inspect card. */
@@ -117,12 +125,26 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <button class="icon-btn open-diary" aria-label="${t.diary}" title="${t.diary}">${BOOK}</button>
       <button class="icon-btn open-photo" aria-label="${t.photo}" title="${t.photo}">${CAMERA}</button>
       <button class="icon-btn mute" aria-label="${t.mute}" title="${t.mute}"></button>
-      <button class="icon-btn open-vol" aria-label="${t.soundSettings}" title="${t.soundSettings}" aria-expanded="false">${SPEAKER.sliders}</button>
-      <div class="vol" role="group" aria-label="${t.soundSettings}">
+      <button class="icon-btn open-vol" aria-label="${t.settings}" title="${t.settings}" aria-expanded="false">${SPEAKER.sliders}</button>
+      <div class="vol" role="group" aria-label="${t.settings}">
+        <h3>${t.sound2}</h3>
         <label for="vol-music">${t.music}</label>
         <input id="vol-music" type="range" min="0" max="100" step="1" />
         <label for="vol-sfx">${t.effects}</label>
         <input id="vol-sfx" type="range" min="0" max="100" step="1" />
+        <h3>${t.graphics}</h3>
+        <div class="seg" role="radiogroup" aria-label="${t.graphics}">
+          ${(['auto', 'high', 'light'] as const).map((q) => `<button role="radio" data-quality="${q}">${t.quality[q]}</button>`).join('')}
+        </div>
+        <label class="check"><input id="set-motion" type="checkbox" /> ${t.reducedMotion}</label>
+        <h3>${t.language}</h3>
+        <div class="seg" role="radiogroup" aria-label="${t.language}">
+          <button role="radio" data-lang="it">Italiano</button><button role="radio" data-lang="en">English</button>
+        </div>
+        <h3>${t.world}</h3>
+        <button class="row-btn export">${t.exportWorld}</button>
+        <label class="row-btn import">${t.importWorld}<input type="file" accept=".json,application/json" hidden /></label>
+        <button class="row-btn restart">${t.restart}</button>
       </div>
     </div>
     <p class="hint">${t.hint}</p>
@@ -138,7 +160,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       ${SEED_ORDER.map(
         (
           k,
-        ) => `<button class="tool" data-seed="${k}" aria-label="${SEEDS[k].name}" title="${SEEDS[k].name}">
+        ) => `<button class="tool" data-seed="${k}" aria-label="${seedName(k)}" title="${seedName(k)}">
           ${SEED_ICON[k]}<span class="count">0</span></button>`,
       ).join('')}
       <span class="sep"></span>
@@ -186,6 +208,71 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   );
   sfxIn.addEventListener('input', () => opts.onAudioChange({ sfx: Number(sfxIn.value) / 100 }));
 
+  // ---- Other settings ----
+  let settings = { ...opts.settings };
+  const paintSettings = () => {
+    root.querySelectorAll<HTMLButtonElement>('[data-quality]').forEach((b) => {
+      const on = b.dataset.quality === settings.quality;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => {
+      const on = b.dataset.lang === settings.lang;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    const motion = $<HTMLInputElement>('#set-motion');
+    motion.checked =
+      settings.reducedMotion ??
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ??
+      false;
+  };
+  paintSettings();
+  const change = (p: Partial<Settings>) => {
+    settings = { ...settings, ...p };
+    paintSettings();
+    opts.onSettings(p);
+  };
+  root
+    .querySelectorAll<HTMLButtonElement>('[data-quality]')
+    .forEach((b) =>
+      b.addEventListener('click', () =>
+        change({ quality: b.dataset.quality as Settings['quality'] }),
+      ),
+    );
+  root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (b.dataset.lang !== settings.lang) change({ lang: b.dataset.lang as Settings['lang'] });
+    }),
+  );
+  $<HTMLInputElement>('#set-motion').addEventListener('change', (e) =>
+    change({ reducedMotion: (e.target as HTMLInputElement).checked }),
+  );
+  $('.export').addEventListener('click', () => opts.onExport());
+  const fileIn = root.querySelector<HTMLInputElement>('.import input')!;
+  fileIn.addEventListener('change', () => {
+    const f = fileIn.files?.[0];
+    if (f) opts.onImport(f);
+    fileIn.value = '';
+  });
+  const restartBtn = $<HTMLButtonElement>('.restart');
+  let restartTimer = 0;
+  restartBtn.addEventListener('click', () => {
+    if (!restartBtn.classList.contains('sure')) {
+      restartBtn.classList.add('sure');
+      restartBtn.textContent = t.restartSure;
+      clearTimeout(restartTimer);
+      restartTimer = window.setTimeout(() => {
+        restartBtn.classList.remove('sure');
+        restartBtn.textContent = t.restart;
+      }, 2800);
+      return;
+    }
+    restartBtn.classList.remove('sure');
+    restartBtn.textContent = t.restart;
+    opts.onRestart();
+  });
+
   // ---- Vitality ----
   const vitalBtn = $<HTMLButtonElement>('.vital');
   const vitalBar = $('.vital-bar b');
@@ -220,21 +307,23 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     const key = `${diaryEntries.length}|${diarySeen.size}`;
     if (key === diaryKey) return;
     diaryKey = key;
-    pagesEl.innerHTML = diaryEntries.length
-      ? [...diaryEntries]
-          .reverse()
-          .map(
-            (d) => `<article class="entry ${d.rarity}">
+    pagesEl.innerHTML =
+      (t.diaryNote ? `<p class="empty">${t.diaryNote}</p>` : '') +
+      (diaryEntries.length
+        ? [...diaryEntries]
+            .reverse()
+            .map(
+              (d) => `<article class="entry ${d.rarity}">
               <p class="when">${esc(t.day(d.day))} · ${esc(t.seasons[d.season as keyof typeof t.seasons] ?? d.season)} · <span>${esc(t.rarity[d.rarity])}</span></p>
-              <h3>${esc(d.title)}</h3>
+              <h3>${esc(d.rarity === 'wish' ? t.wishGranted : lang === 'it' ? d.title : eventTitle(d.kind))}</h3>
               <p>${esc(d.text)}</p>
             </article>`,
-          )
-          .join('')
-      : `<p class="empty">${t.emptyDiary}</p>`;
+            )
+            .join('')
+        : `<p class="empty">${t.emptyDiary}</p>`);
     const kinds = [
-      ...EVENT_KINDS.map((k) => ({ id: k.id, title: k.title, rarity: k.rarity })),
-      { id: 'travelerGift', title: 'Il dono del viandante', rarity: 'rare' as const },
+      ...EVENT_KINDS.map((k) => ({ id: k.id, title: eventTitle(k.id), rarity: k.rarity })),
+      { id: 'travelerGift', title: eventTitle('travelerGift'), rarity: 'rare' as const },
     ];
     const found = kinds.filter((k) => diarySeen.has(k.id)).length;
     collEl.innerHTML = `<p class="count">${t.found(found, kinds.length)}</p><div class="grid">${kinds
@@ -283,37 +372,14 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     flash.classList.add('go');
     opts.onShoot();
   });
-  // Saving a photo: inside Claude through the downloads capability, elsewhere with a plain link.
-  type Downloads = { save: (r: { filename: string; data: Blob }) => Promise<unknown> };
-  const host = (
-    window as unknown as { claude?: { use?: (n: string) => Promise<Downloads | null> } }
-  ).claude;
-  let downloads: Downloads | null = null;
-  host
-    ?.use?.('downloads')
-    .then((d) => (downloads = d))
-    .catch(() => (downloads = null));
-  const dlBtn = $<HTMLButtonElement>('.download');
-  dlBtn.addEventListener('click', async () => {
+  // Saving a photo goes through the host when inside Claude, a plain link elsewhere.
+  $<HTMLButtonElement>('.download').addEventListener('click', () => {
     const url = preview.querySelector('img')!.src;
-    const name = `germoglio-${new Date().toISOString().slice(0, 10)}.jpg`;
-    if (downloads) {
-      try {
-        // Decode the data URL by hand: fetch() of data: may be blocked by the page's policy.
-        const bin = atob(url.slice(url.indexOf(',') + 1));
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const blob = new Blob([bytes], { type: 'image/jpeg' });
-        await downloads.save({ filename: name, data: blob });
-      } catch {
-        // Declined or unavailable: the picture is still there to long-press.
-      }
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
+    void offerFile(
+      `germoglio-${new Date().toISOString().slice(0, 10)}.jpg`,
+      dataUrlToBlob(url, 'image/jpeg'),
+      'image/jpeg',
+    );
   });
   $('.close-preview').addEventListener('click', () => {
     preview.classList.remove('show');
@@ -525,7 +591,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       wishBox.innerHTML = wishes
         .map(
           (w) =>
-            `<button class="wish" data-wish="${w.id}" title="${esc(w.line)}">${WISH}<span>${esc(w.line)}</span></button>`,
+            `<button class="wish" data-wish="${w.id}" title="${esc(wishLine(w.wish, w.line))}">${WISH}<span>${esc(wishLine(w.wish, w.line))}</span></button>`,
         )
         .join('');
     },
@@ -555,7 +621,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
           b.classList.add('fresh');
           setTimeout(() => b.classList.remove('fresh'), 2400);
           b.scrollIntoView?.({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
-          this.toast(t.discovered(SEEDS[k].name));
+          this.toast(t.discovered(seedName(k)));
         }
       }
     },

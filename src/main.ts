@@ -1,24 +1,35 @@
 import { AudioEngine } from './audio/engine';
 import { startLoop } from './core/loop';
 import { randomSeedCode } from './core/rng';
-import { t } from './i18n';
+import { lang, t } from './i18n';
 import { attachInput } from './input/input';
 import { Renderer, type Picked, type Tone } from './render/renderer';
-import { lastSeed, loadWorld, saveWorld } from './save/storage';
+import { forgetWorld, lastSeed, loadWorld, saveWorld } from './save/storage';
+import { loadSettings, saveSettings } from './settings';
+import { offerFile } from './ui/files';
+import type { SimSave } from './sim/sim';
 import { tickFor } from './sim/clock';
 import { MAX_STAGE, SEEDS } from './sim/data/seeds';
 import { KIND_BY_ID } from './sim/events/data';
-import { Sim, plantName, type PlantResult } from './sim/sim';
+import { Sim, type PlantResult } from './sim/sim';
+import { biomeName, eventTitle, plantTitle, seedName, wishLine } from './i18n/content';
 import { createHud, type Inspect } from './ui/hud';
-import { BIOMES } from './world/biomes';
 import { createWorld } from './world/world';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new Renderer(canvas);
 
 const params = new URLSearchParams(location.search);
-const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-renderer.motion = reduced ? 0.35 : 1;
+let settings = loadSettings();
+const applyMotion = () => {
+  const reduced =
+    settings.reducedMotion ??
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ??
+    false;
+  renderer.motion = reduced ? 0.35 : 1;
+};
+applyMotion();
+renderer.setQuality(settings.quality);
 renderer.showFps = params.has('debug');
 /** Debug only: `?speed=10` makes everything grow ten times faster. */
 const speed = Math.max(0.1, Math.min(50, Number(params.get('speed')) || 1));
@@ -40,10 +51,47 @@ window.addEventListener('keydown', unlockAudio, true);
 
 let shootPending = false;
 const hud = createHud(document.getElementById('hud')!, {
+  settings,
+  onSettings: (p) => {
+    settings = { ...settings, ...p };
+    saveSettings(settings);
+    if (p.lang) {
+      persist();
+      location.reload();
+      return;
+    }
+    if (p.quality) renderer.setQuality(p.quality);
+    if (p.reducedMotion !== undefined) applyMotion();
+  },
+  onExport: () => {
+    const save = sim.save();
+    void offerFile(`germoglio-${save.seedCode}.json`, JSON.stringify(save), 'application/json');
+  },
+  onImport: (file) => {
+    void file.text().then((text) => {
+      try {
+        const save = JSON.parse(text) as SimSave;
+        if (!save || typeof save.seedCode !== 'string' || ![1, 2, 3].includes(save.v))
+          throw new Error('bad');
+        // An imported world starts fresh from the moment it was exported.
+        delete save.savedAt;
+        persist();
+        saveWorld(save);
+        loadIsland(save.seedCode);
+        hud.toast(t.imported(save.seedCode));
+      } catch {
+        hud.toast(t.badImport);
+      }
+    });
+  },
+  onRestart: () => {
+    forgetWorld(sim.island.seedCode);
+    loadIsland(sim.island.seedCode, true, true);
+  },
   audio: audio.settings,
   onWish: (w) => {
     renderer.glideTo(w.gx, w.gy);
-    hud.toast(`«${w.line}»`);
+    hud.toast(`«${wishLine(w.wish, w.line)}»`);
   },
   onPhotoMode: (on) => {
     renderer.photo = on;
@@ -64,9 +112,9 @@ const hud = createHud(document.getElementById('hud')!, {
   },
 });
 
-function loadIsland(code: string, instant = false) {
+function loadIsland(code: string, instant = false, fresh = false) {
   const next = new Sim(createWorld(code));
-  const saved = loadWorld(code);
+  const saved = fresh ? null : loadWorld(code);
   let away: string[] | null = null;
   if (saved && next.load(saved)) away = growWhileAway(next, saved.savedAt);
   renderer.setWorld(next, instant, () => {
@@ -147,12 +195,12 @@ function inspectInfo(p: Picked): Inspect | null {
         : factor > 0.9
           ? t.thriving
           : t.growing;
-  const sub = [def.name];
-  if (plant.base) sub.push(t.on(SEEDS[plant.base].name));
+  const sub = [seedName(plant.kind)];
+  if (plant.base) sub.push(t.on(seedName(plant.base)));
   if (plant.gen > 0) sub.push(t.selfSown);
   const pollen = sim.pollen.has(sim.idx(p.gx, p.gy));
   return {
-    title: plantName(plant),
+    title: plantTitle(plant),
     subtitle: sub.join(' · '),
     stage: plant.stage,
     moisture: sim.moisture[sim.idx(p.gx, p.gy)]!,
@@ -203,7 +251,7 @@ attachInput(canvas, renderer.camera, {
     if (renderer.tapMarker(sx, sy)) return;
     const wisher = renderer.pickWisher(sx, sy);
     if (wisher) {
-      hud.toast(`«${wisher.line}»`);
+      hud.toast(`«${wishLine(wisher.wish, wisher.line)}»`);
       return;
     }
     if (tryCollect(sx, sy)) return;
@@ -224,7 +272,7 @@ attachInput(canvas, renderer.camera, {
     const result = tool ? sim.canPlant(p.gx, p.gy, tool.kind) : 'occupied';
     if (occupied && result === 'notReady') {
       const base = sim.plantAt(p.gx, p.gy)!;
-      hud.toast(t.notReady(SEEDS[base.kind].name));
+      hud.toast(t.notReady(seedName(base.kind)));
     }
     if (occupied && result !== 'stack') {
       renderer.tap(p, 'neutral');
@@ -253,7 +301,7 @@ attachInput(canvas, renderer.camera, {
     } else {
       renderer.tap(p, 'bad');
       audio.denied();
-      hud.toast(plantMessage(r, SEEDS[tool.kind].name));
+      hud.toast(plantMessage(r, seedName(tool.kind)));
       navigator.vibrate?.([8, 40, 8]);
     }
   },
@@ -271,7 +319,9 @@ attachInput(canvas, renderer.camera, {
 window.addEventListener('resize', () => renderer.resize());
 
 // Autosave: every few seconds and whenever the page is hidden.
-const persist = () => sim && saveWorld(sim.save());
+function persist() {
+  if (sim) saveWorld(sim.save());
+}
 setInterval(persist, 5000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) persist();
@@ -299,7 +349,9 @@ startLoop({
           audio.happening(e.ev.rarity);
           if (e.ev.rarity !== 'common') {
             const def = KIND_BY_ID.get(e.ev.kind);
-            hud.caption(def ? `${def.title} · ${e.ev.subject}` : e.ev.subject);
+            hud.caption(
+              lang === 'it' && def ? `${def.title} · ${e.ev.subject}` : eventTitle(e.ev.kind),
+            );
           }
         } else if (e.type === 'wish') {
           hud.setWishes(sim.director.wishes);
@@ -315,9 +367,9 @@ startLoop({
         } else if (e.type === 'revealed') {
           audio.discovered();
           const gifts = Object.entries(e.gift)
-            .map(([k, n]) => `${n} ${SEEDS[k as keyof typeof SEEDS].name.toLowerCase()}`)
+            .map(([k, n]) => `${n} ${seedName(k as keyof typeof SEEDS).toLowerCase()}`)
             .join(', ');
-          hud.announce(t.newLand(BIOMES[e.biome].name), t.gifts(gifts));
+          hud.announce(t.newLand(biomeName(e.biome)), t.gifts(gifts));
           hud.setPouch(sim.pouch);
         }
       }

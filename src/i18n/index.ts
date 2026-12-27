@@ -76,6 +76,20 @@ const it = {
     legendary: 'Leggendario',
     wish: 'Desiderio',
   },
+  settings: 'Impostazioni',
+  sound2: 'Suono',
+  graphics: 'Grafica',
+  quality: { auto: 'Automatica', high: 'Alta', light: 'Leggera' },
+  reducedMotion: 'Movimento ridotto',
+  language: 'Lingua',
+  world: 'Mondo',
+  exportWorld: 'Esporta il mondo',
+  importWorld: 'Importa un mondo',
+  restart: 'Ricomincia questa isola',
+  restartSure: 'Sicuro? Tocca ancora',
+  imported: (seed: string) => `Mondo ${seed} importato`,
+  badImport: 'Questo file non sembra un mondo di Germoglio',
+  diaryNote: '',
 };
 
 export type Strings = typeof it;
@@ -154,8 +168,25 @@ const en: Strings = {
     legendary: 'Legendary',
     wish: 'Wish',
   },
+  settings: 'Settings',
+  sound2: 'Sound',
+  graphics: 'Graphics',
+  quality: { auto: 'Automatic', high: 'High', light: 'Light' },
+  reducedMotion: 'Reduced motion',
+  language: 'Language',
+  world: 'World',
+  exportWorld: 'Export world',
+  importWorld: 'Import a world',
+  restart: 'Start this island over',
+  restartSure: 'Sure? Tap again',
+  imported: (seed: string) => `World ${seed} imported`,
+  badImport: 'This file does not look like a Germoglio world',
+  diaryNote: 'The diary is written in Italian, the island’s own language.',
 };
 
+import { loadSettings } from '../settings';
+
 export const strings = { it, en };
-/** Italian is the default language; the switch arrives with the settings menu (M7). */
-export const t = strings.it;
+/** Italian by default; English when chosen in the settings (the page reloads on change). */
+export const lang = loadSettings().lang;
+export const t = strings[lang];

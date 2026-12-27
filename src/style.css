@@ -1107,3 +1107,89 @@ canvas:active {
 .flash {
   z-index: 7;
 }
+
+/* ---------- M7: settings ---------- */
+.vol {
+  width: 250px;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  gap: 7px;
+  z-index: 4;
+}
+.vol h3 {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.vol h3:first-child {
+  margin-top: 0;
+}
+.seg {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: hsla(200, 20%, 30%, 0.08);
+}
+.seg button {
+  flex: 1;
+  min-height: 34px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.seg button.on {
+  background: #fff;
+  box-shadow: 0 2px 6px hsla(200, 40%, 20%, 0.12);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  font-size: 13px;
+  opacity: 1 !important;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: hsl(200, 45%, 45%);
+}
+.row-btn {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: none;
+  background: hsla(40, 40%, 100%, 0.9);
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  opacity: 1 !important;
+}
+.row-btn.restart {
+  color: hsl(10, 50%, 42%);
+}
+.row-btn.restart.sure {
+  background: hsl(10, 65%, 58%);
+  color: #fff;
+}
+button:focus-visible,
+.row-btn:focus-within {
+  outline: 2px solid hsl(200, 60%, 40%);
+  outline-offset: 2px;
+}
+.sound {
+  z-index: 4;
+}
+.vol {
+  background: hsl(42, 45%, 97%);
+}
