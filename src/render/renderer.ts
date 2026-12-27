@@ -91,8 +91,20 @@ export class Renderer {
     this.resize();
   }
 
+  /** Highest device-pixel ratio used: lower is lighter on slow phones. */
+  private dprCap = 2;
+  private quality: 'auto' | 'high' | 'light' = 'auto';
+  private slow = 0;
+
+  setQuality(q: 'auto' | 'high' | 'light') {
+    this.quality = q;
+    this.dprCap = q === 'light' ? 1 : 2;
+    this.slow = 0;
+    this.resize();
+  }
+
   resize() {
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = Math.min(this.dprCap, window.devicePixelRatio || 1);
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.canvas.width = Math.round(w * this.dpr);
@@ -285,6 +297,15 @@ export class Renderer {
     const dt = frameDt;
     this.time = time;
     if (frameDt > 0) this.fps += (1 / frameDt - this.fps) * 0.05;
+    // Automatic quality: if frames stay slow for a few seconds, draw fewer pixels.
+    if (this.quality === 'auto' && this.dprCap > 1) {
+      this.slow = this.fps < 42 ? this.slow + dt : Math.max(0, this.slow - dt * 2);
+      if (this.slow > 4) {
+        this.dprCap = Math.max(1, this.dprCap - 0.25);
+        this.slow = 0;
+        this.resize();
+      }
+    }
     const cam = this.camera;
 
     // World transitions.
