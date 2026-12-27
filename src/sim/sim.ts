@@ -16,6 +16,7 @@ import {
 } from '../world/world';
 import { revealThreshold, VITALITY } from './data/progress';
 import { Director, type DirectorState, type Happening, type Wish } from './events/director';
+import { Village, type Quest, type VillageState } from './village/village';
 import {
   FORM_NAMES,
   POLLEN_EVERY,
@@ -46,6 +47,20 @@ export interface Plant {
   base?: SeedKind;
   /** Tick at which the next pollen bubble may appear. */
   pollenTick?: number;
+  /** Seconds spent too dry; past a limit the plant wilts until watered. */
+  dry?: number;
+  /** Too dry to grow: it recovers as soon as it gets water. Never dies. */
+  wilted?: boolean;
+  /** A winter sprout with no warmth nearby: it waits for spring or a lamp. */
+  frozen?: boolean;
+}
+
+export interface Stats {
+  planted: number;
+  pollen: number;
+  wishes: number;
+  matured: number;
+  watered: number;
 }
 
 export interface Pollen {
@@ -78,6 +93,13 @@ export type SimEvent =
   | { type: 'wish'; wish: Wish }
   | { type: 'wishGranted'; wish: Wish; text: string }
   | { type: 'chain'; text: string }
+  | { type: 'wilted'; gx: number; gy: number; kind: SeedKind }
+  | { type: 'questNew'; quest: Quest }
+  | { type: 'questDone'; quest: Quest }
+  | { type: 'questExpired'; quest: Quest }
+  | { type: 'levelUp'; level: number; gift: Partial<Record<SeedKind, number>> }
+  | { type: 'achievement'; id: string }
+  | { type: 'revived'; gx: number; gy: number; kind: SeedKind }
   | {
       type: 'revealed';
       cx: number;
@@ -113,6 +135,9 @@ export interface SimSave {
   director?: DirectorState;
   /** Wall-clock time of the save, for growth while away. */
   savedAt?: number;
+  /** Quests, level and achievements, and running totals (absent in older saves). */
+  village?: VillageState;
+  stats?: Stats;
 }
 
 interface SimSaveV2 {
@@ -142,6 +167,11 @@ const MOISTURE_EASE = 3; // seconds to settle toward the target moisture
 const WET_HALF_LIFE = 40; // seconds for watering to fade
 const SPREAD_EVERY = 6; // seconds between spread attempts of a mature moss
 const MAX_BRIDGE_REACH = 3; // water tiles a bridge may look across for a bank
+const WILT_AFTER = 75; // seconds too dry before wilting
+const WILT_MARGIN = 0.3; // how far below its liking moisture must fall to count as too dry
+const WARM_RADIUS = 2; // tiles a lamp, greenhouse or chimney keeps frost away
+/** Seeds whose young plants fear the frost (stone and glass do not mind). */
+const FROST_TENDER = new Set<SeedKind>(['wood', 'moss', 'water', 'mill', 'bell', 'lighthouse']);
 const REVEAL_GAP = 30; // seconds between two new lands, at least
 const MAX_CAUSEWAY = 60; // how far a bridge may follow shallows toward a distant shore
 /** Old saves used a single 44×44 island: it now sits in the home chunk. */
@@ -200,6 +230,10 @@ export class Sim {
   private lastRevealTick = -Infinity;
   /** Events, wishes and the diary. */
   director: Director;
+  /** Quests, stars, level and achievements. */
+  village: Village;
+  /** Running totals, for quests and achievements. */
+  stats: Stats = { planted: 0, pollen: 0, wishes: 0, matured: 0, watered: 0 };
   /** Persistent scratch buffer for moisture sources (no per-tick allocation). */
   private source: Float32Array;
 
@@ -215,6 +249,7 @@ export class Sim {
     this.moisture.set(this.base);
     this.clock = clockAt(0, this.seed);
     this.director = new Director(this);
+    this.village = new Village(this);
   }
 
   idx(gx: number, gy: number) {
@@ -380,6 +415,7 @@ export class Sim {
       this.pollen.delete(this.idx(gx, gy));
       this.dirty = true;
       this.events.push({ type: 'stacked', gx, gy, kind: p.kind, form: rule.form });
+      this.stats.planted++;
       return 'ok';
     }
     if (r !== 'ok') return r;
@@ -387,6 +423,7 @@ export class Sim {
     this.addPlant(gx, gy, kind, 0);
     if (isWater(this.tileKind(gx, gy))) this.plantAt(gx, gy)!.form = 'bridge';
     this.events.push({ type: 'planted', gx, gy, kind });
+    this.stats.planted++;
     return 'ok';
   }
 
@@ -406,6 +443,7 @@ export class Sim {
         this.wet[i] = Math.min(0.8, this.wet[i]! + add);
       }
     this.events.push({ type: 'watered', gx, gy });
+    this.stats.watered++;
   }
 
   /** Collect the pollen bubble floating over a tile. */
@@ -415,6 +453,7 @@ export class Sim {
     if (!pol) return null;
     this.pollen.delete(i);
     this.pouch[pol.kind]++;
+    this.stats.pollen++;
     this.events.push({ type: 'collected', gx, gy, kind: pol.kind });
     if (!this.discovered.has(pol.kind)) {
       this.discovered.add(pol.kind);
@@ -425,6 +464,7 @@ export class Sim {
 
   /** Growth speed multiplier from moisture: thirsty plants slow down but never stop. */
   growthFactor(p: Plant) {
+    if (p.wilted || p.frozen) return 0;
     const def = SEEDS[p.kind];
     let f = SEASON_GROWTH[this.clock.season];
     if (def.dayGrower) f *= 0.2 + 0.8 * this.clock.daylight;
@@ -461,6 +501,7 @@ export class Sim {
           this.dirty = true;
           this.events.push({ type: 'grew', gx: p.gx, gy: p.gy, kind: p.kind, stage: p.stage });
           if (p.stage === MAX_STAGE) {
+            this.stats.matured++;
             const reward = SEEDS[p.kind].reward;
             const amount = p.gen === 0 ? reward : 0;
             if (amount > 0) {
@@ -477,8 +518,50 @@ export class Sim {
     this.expirePollen();
     if (this.dirty) this.refreshForms();
     if (Math.floor(prevTick / TICKS_PER_SECOND) !== Math.floor(this.tick / TICKS_PER_SECOND)) {
+      this.updateHardship();
       this.checkReveal();
       this.director.update();
+      this.village.update();
+    }
+  }
+
+  /** Tiles kept warm in winter by lamps, greenhouses, chimneys and lighthouses. */
+  warmTiles() {
+    const warm = new Set<number>();
+    for (const p of this.plants.values()) {
+      const source =
+        (p.kind === 'glass' && p.stage >= 2) ||
+        (p.kind === 'wood' && p.form !== 'bridge' && p.stage === MAX_STAGE) ||
+        (p.kind === 'lighthouse' && p.stage === MAX_STAGE);
+      if (!source) continue;
+      for (let dy = -WARM_RADIUS; dy <= WARM_RADIUS; dy++)
+        for (let dx = -WARM_RADIUS; dx <= WARM_RADIUS; dx++)
+          if (this.inside(p.gx + dx, p.gy + dy)) warm.add(this.idx(p.gx + dx, p.gy + dy));
+    }
+    return warm;
+  }
+
+  /** Once a second: dryness and frost. Gentle: plants pause, never die. */
+  private updateHardship() {
+    const winter = this.clock.season === 'winter';
+    const warm = winter ? this.warmTiles() : null;
+    const keys = [...this.plants.keys()].sort((a, b) => a - b);
+    for (const k of keys) {
+      const p = this.plants.get(k)!;
+      const def = SEEDS[p.kind];
+      const thirsty = def.thirst > 0 && p.form !== 'bridge';
+      if (thirsty) {
+        const tooDry = this.moisture[k]! < def.thirst - WILT_MARGIN;
+        p.dry = tooDry ? (p.dry ?? 0) + 1 : Math.max(0, (p.dry ?? 0) - 4);
+        const was = !!p.wilted;
+        p.wilted = was ? p.dry > 40 : p.dry >= WILT_AFTER;
+        if (p.wilted && !was)
+          this.events.push({ type: 'wilted', gx: p.gx, gy: p.gy, kind: p.kind });
+        if (!p.wilted && was)
+          this.events.push({ type: 'revived', gx: p.gx, gy: p.gy, kind: p.kind });
+      }
+      p.frozen =
+        !!warm && p.stage < 2 && FROST_TENDER.has(p.kind) && p.form !== 'bridge' && !warm.has(k);
     }
   }
 
@@ -504,7 +587,7 @@ export class Sim {
   }
 
   private tickPollen(p: Plant, k: number) {
-    if (p.gen > 0) return; // self-sown moss stays quiet, or meadows would flood the pouch
+    if (p.gen > 0 || p.wilted) return; // self-sown moss stays quiet, or meadows would flood the pouch
     if (p.pollenTick === undefined) {
       // First bubble comes a bit sooner, so maturing feels rewarding.
       p.pollenTick = this.tick + Math.round((8 + this.rand() * 22) * TICKS_PER_SECOND);
@@ -819,6 +902,8 @@ export class Sim {
       discovered: [...this.discovered],
       reveals: this.reveals.map((r) => ({ ...r })),
       director: this.director.save(),
+      village: this.village.save(),
+      stats: { ...this.stats },
       savedAt: Date.now(),
     };
   }
@@ -858,6 +943,8 @@ export class Sim {
     for (const [k, n] of Object.entries(this.pouch)) if (n > 0) this.discovered.add(k as SeedKind);
     for (const p of this.plants.values()) this.discovered.add(p.kind);
     if (raw.v === 3 && raw.director) this.director.load(raw.director);
+    if (raw.v === 3 && raw.village) this.village.load(raw.village);
+    if (raw.v === 3 && raw.stats) this.stats = { ...this.stats, ...raw.stats };
     this.dirty = true;
     this.refreshForms();
     this.events = [];
