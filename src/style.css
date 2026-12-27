@@ -1193,3 +1193,129 @@ button:focus-visible,
 .vol {
   background: hsl(42, 45%, 97%);
 }
+
+/* ---------- M8: quests, level, achievements ---------- */
+.open-quests {
+  position: relative;
+}
+.open-quests .lvl {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: hsl(104, 35%, 45%);
+  color: #fff;
+  font:
+    600 11px/18px ui-rounded,
+    system-ui,
+    sans-serif;
+}
+.q-level {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 0 18px 8px;
+}
+.q-lvl {
+  font-size: 14px;
+  font-weight: 600;
+}
+.q-bar,
+.q-pbar {
+  height: 8px;
+  border-radius: 4px;
+  background: hsla(200, 20%, 30%, 0.12);
+  overflow: hidden;
+}
+.q-bar b,
+.q-pbar b {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, hsl(44, 90%, 58%), hsl(30, 85%, 58%));
+  border-radius: 4px;
+  transition: width 0.8s var(--ease);
+}
+.q-pbar b {
+  background: hsl(104, 38%, 50%);
+}
+.q-stars {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  opacity: 0.65;
+}
+.quest {
+  padding: 14px 0;
+  border-bottom: 1px dashed hsla(30, 30%, 40%, 0.25);
+  display: grid;
+  gap: 8px;
+}
+.quest.complete .q-text {
+  color: hsl(104, 35%, 35%);
+}
+.q-text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.q-prog {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.q-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+.q-stars-r,
+.a-stars {
+  display: inline-flex;
+  gap: 1px;
+}
+.q-reward {
+  display: inline-flex;
+  gap: 6px;
+}
+.q-reward i {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-style: normal;
+}
+.q-reward svg {
+  width: 20px;
+  height: 20px;
+}
+.q-reward b {
+  font-weight: 600;
+  font-size: 12px;
+}
+.q-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: hsl(18, 60%, 42%);
+}
+.q-reroll {
+  margin-left: auto;
+  min-height: 34px;
+  padding: 6px 14px;
+  font-size: 13px;
+  background: hsla(40, 40%, 85%, 0.8);
+}
+.q-reroll:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.questsheet {
+  z-index: 5;
+}

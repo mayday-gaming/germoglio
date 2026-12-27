@@ -34,3 +34,7 @@ export const BOOK = `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4
 export const CAMERA = `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13.2" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>`;
 export const WISH = `<svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" fill="hsl(45,90%,58%)"/></svg>`;
 export const CLOSE = `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+
+export const FLAG = `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 21V4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M6 4.5c3-1.6 5 1.4 8 0s4-.6 4-.6v8.6s-1-.8-4 .6-5-1.6-8 0" fill="hsl(104,40%,60%)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+export const STAR = `<svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" fill="hsl(44,92%,56%)"/></svg>`;
+export const CLOCK = `<svg viewBox="0 0 24 24" width="13" height="13"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`;

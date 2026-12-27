@@ -96,6 +96,18 @@ The world holds 121 lands in an 11×11 grid around the home island.
 
 Debug helpers: `?event=whale` (or any event id) starts an event at once.
 
+## Things to do (and a little challenge)
+
+- **Quests**: three village quests at a time (more at higher levels), drawn for your level: grow houses on the
+  Marsh, finish a bridge, collect pollen, bring village life to a target… Some have a deadline and pay more;
+  if one fades away nothing is lost and another comes. One quest a day can be swapped.
+- **Stars and levels**: quests, wishes and achievements give stars; stars raise the village level
+  (Clearing → Hamlet → Village → Small town → …), with gifts of seeds and harder quests.
+- **Achievements**: 24 one-off goals, from your first seed to a lighthouse on the Cliffs or a legendary event.
+- **Wilting**: a thirsty plant left too dry stops growing and fades. Water it (or wait for rain) and it recovers.
+- **Winter frost**: young sprouts of tender seeds wait out the winter unless something warm is near
+  (a lantern, a greenhouse, a house with a chimney, a lighthouse). Nothing ever dies.
+
 ## Settings
 
 Sound (mute, music and effects volume), graphics quality (automatic, high, light: automatic lowers the

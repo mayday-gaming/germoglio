@@ -13,6 +13,9 @@ import { MAX_STAGE, SEEDS } from './sim/data/seeds';
 import { KIND_BY_ID } from './sim/events/data';
 import { Sim, type PlantResult } from './sim/sim';
 import { biomeName, eventTitle, plantTitle, seedName, wishLine } from './i18n/content';
+import { achievementText, levelTitle, questText } from './i18n/quests';
+import { ACHIEVEMENTS, starsForLevel } from './sim/village/data';
+import type { VillageView } from './ui/hud';
 import { createHud, type Inspect } from './ui/hud';
 import { createWorld } from './world/world';
 
@@ -96,6 +99,10 @@ const hud = createHud(document.getElementById('hud')!, {
   onPhotoMode: (on) => {
     renderer.photo = on;
     if (on) hud.hideInspect();
+  },
+  onReroll: (id) => {
+    if (!sim.village.reroll(id)) hud.toast(t.rerollUsed);
+    hud.setVillage(villageView());
   },
   onShoot: () => {
     shootPending = true;
@@ -182,6 +189,40 @@ function growWhileAway(s: Sim, savedAt: number | undefined): string[] | null {
   return lines.length ? lines : [t.away.quiet];
 }
 
+/** What the quests panel shows. */
+function villageView(): VillageView {
+  const v = sim.village;
+  return {
+    level: v.level,
+    title: levelTitle(v.level),
+    stars: v.stars,
+    need: starsForLevel(v.level),
+    canReroll: v.canReroll(),
+    quests: v.quests.map((q) => {
+      const [done, need] = v.progress(q);
+      return {
+        id: q.id,
+        text: questText(q.goal),
+        done,
+        need,
+        stars: q.stars,
+        reward: Object.entries(q.reward) as [keyof typeof SEEDS, number][],
+        minsLeft:
+          q.deadline !== undefined
+            ? Math.max(0, Math.floor((q.deadline - sim.tick) / 20 / 60))
+            : undefined,
+      };
+    }),
+    achievements: ACHIEVEMENTS.map((a) => {
+      const [name, desc] = achievementText(a.id);
+      return { id: a.id, name: name!, desc: desc!, stars: a.stars, done: v.achieved.has(a.id) };
+    }),
+  };
+}
+
+let lastWiltHint = -1e9;
+let frostHintYear = -1;
+
 function inspectInfo(p: Picked): Inspect | null {
   const plant = sim.plants.get(sim.idx(p.gx, p.gy));
   if (!plant) return null;
@@ -204,7 +245,13 @@ function inspectInfo(p: Picked): Inspect | null {
     subtitle: sub.join(' · '),
     stage: plant.stage,
     moisture: sim.moisture[sim.idx(p.gx, p.gy)]!,
-    status: pollen ? t.hasPollen : status,
+    status: plant.wilted
+      ? t.wiltedStatus
+      : plant.frozen
+        ? t.frozenStatus
+        : pollen
+          ? t.hasPollen
+          : status,
     hue: def.hue,
   };
 }
@@ -345,7 +392,29 @@ startLoop({
         else if (e.type === 'collected') audio.collected();
         else if (e.type === 'transformed' && e.form) audio.transformed();
         else if (e.type === 'discovered') audio.discovered();
-        else if (e.type === 'happening') {
+        else if (e.type === 'questDone') {
+          hud.announce(t.questDone, questText(e.quest.goal));
+          hud.setPouch(sim.pouch);
+          audio.discovered();
+        } else if (e.type === 'questExpired') hud.toast(t.questExpired);
+        else if (e.type === 'questNew') {
+          if (sim.tick > 600) hud.caption(`${t.questNew}: ${questText(e.quest.goal)}`);
+        } else if (e.type === 'levelUp') {
+          const gifts = Object.entries(e.gift)
+            .map(([k, n]) => `${n} ${seedName(k as keyof typeof SEEDS).toLowerCase()}`)
+            .join(', ');
+          hud.announce(t.levelUp(levelTitle(e.level)), t.gifts(gifts));
+          hud.setPouch(sim.pouch);
+          audio.happening('legendary');
+        } else if (e.type === 'achievement') {
+          hud.caption(t.achievement(achievementText(e.id)[0]!));
+          audio.collected();
+        } else if (e.type === 'wilted') {
+          if (time - lastWiltHint > 90) {
+            lastWiltHint = time;
+            hud.toast(t.wiltHint);
+          }
+        } else if (e.type === 'happening') {
           audio.happening(e.ev.rarity);
           if (e.ev.rarity !== 'common') {
             const def = KIND_BY_ID.get(e.ev.kind);
@@ -397,6 +466,16 @@ startLoop({
       hud.setSky(sim.clock);
       hud.setVitality(sim.progress(), sim.island.revealed.size);
       hud.setDiary(sim.director.diary, sim.director.seen);
+      hud.setVillage(villageView());
+      const year = Math.floor((sim.clock.day - 1) / 16);
+      if (
+        sim.clock.season === 'winter' &&
+        frostHintYear !== year &&
+        [...sim.plants.values()].some((p) => p.frozen)
+      ) {
+        frostHintYear = year;
+        hud.toast(t.frostHint);
+      }
       let bells = 0;
       for (const p of sim.plants.values()) if (p.kind === 'bell' && p.stage === MAX_STAGE) bells++;
       const a = renderer.atmos;

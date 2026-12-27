@@ -7,6 +7,7 @@ import type { DiaryEntry, Wish } from '../sim/events/director';
 import { EVENT_KINDS } from '../sim/events/data';
 import { eventTitle, seedName, wishLine } from '../i18n/content';
 import { dataUrlToBlob, offerFile } from './files';
+import { CLOCK, FLAG, STAR } from './icons';
 import { BOOK, CAMERA, CLOSE, SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN, WISH } from './icons';
 
 export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | null;
@@ -51,6 +52,26 @@ export interface Hud {
   setDiary: (entries: DiaryEntry[], seen: Set<string>) => void;
   welcome: (lines: string[]) => void;
   showPhoto: (dataUrl: string) => void;
+  /** Quests, level and achievements (repaints only when open or changed). */
+  setVillage: (v: VillageView) => void;
+}
+
+export interface VillageView {
+  level: number;
+  title: string;
+  stars: number;
+  need: number;
+  canReroll: boolean;
+  quests: {
+    id: number;
+    text: string;
+    done: number;
+    need: number;
+    stars: number;
+    reward: [SeedKind, number][];
+    minsLeft?: number;
+  }[];
+  achievements: { id: string; name: string; desc: string; stars: number; done: boolean }[];
 }
 
 interface HudOptions {
@@ -62,6 +83,7 @@ interface HudOptions {
   onWish: (wish: Wish) => void;
   onPhotoMode: (on: boolean) => void;
   onShoot: () => void;
+  onReroll: (id: number) => void;
   settings: Settings;
   onSettings: (s: Partial<Settings>) => void;
   onExport: () => void;
@@ -106,6 +128,16 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <div class="pages"></div>
       <div class="collection" hidden></div>
     </section>
+    <section class="diary questsheet" aria-label="${t.quests}" aria-hidden="true">
+      <header><h2 class="q-title"></h2><button class="icon-btn close-quests" aria-label="${t.close}">${CLOSE}</button></header>
+      <div class="q-level"><span class="q-lvl"></span><span class="q-bar"><b></b></span><small class="q-stars"></small></div>
+      <nav class="tabs" role="tablist">
+        <button role="tab" class="tab qtab on" data-qtab="quests" aria-selected="true">${t.quests}</button>
+        <button role="tab" class="tab qtab" data-qtab="ach" aria-selected="false">${t.achievements}</button>
+      </nav>
+      <div class="q-list pages"></div>
+      <div class="q-ach collection" hidden></div>
+    </section>
     <div class="photo-bar">
       <button class="shutter" aria-label="${t.shoot}"><span></span></button>
       <button class="icon-btn close-photo" aria-label="${t.close}">${CLOSE}</button>
@@ -122,6 +154,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     </div>
     <div class="flash"></div>
     <div class="sound">
+      <button class="icon-btn open-quests" aria-label="${t.quests}" title="${t.quests}">${FLAG}<span class="lvl"></span></button>
       <button class="icon-btn open-diary" aria-label="${t.diary}" title="${t.diary}">${BOOK}</button>
       <button class="icon-btn open-photo" aria-label="${t.photo}" title="${t.photo}">${CAMERA}</button>
       <button class="icon-btn mute" aria-label="${t.mute}" title="${t.mute}"></button>
@@ -344,16 +377,83 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   };
   $('.open-diary').addEventListener('click', () => openDiary(!diary.classList.contains('open')));
   $('.close-diary').addEventListener('click', () => openDiary(false));
-  root.querySelectorAll<HTMLButtonElement>('.tab').forEach((tab) =>
+  root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((tab) =>
     tab.addEventListener('click', () => {
       const pages = tab.dataset.tab === 'pages';
-      root.querySelectorAll<HTMLButtonElement>('.tab').forEach((x) => {
+      root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((x) => {
         const on = x === tab;
         x.classList.toggle('on', on);
         x.setAttribute('aria-selected', String(on));
       });
       pagesEl.hidden = !pages;
       collEl.hidden = pages;
+    }),
+  );
+
+  // ---- Quests and achievements ----
+  const qsheet = $('.questsheet');
+  const qList = $('.q-list');
+  const qAch = $('.q-ach');
+  let villageView: VillageView | null = null;
+  let villageKey = '';
+  const paintVillage = () => {
+    const v = villageView;
+    if (!v) return;
+    $('.lvl').textContent = String(v.level);
+    if (!qsheet.classList.contains('open')) return;
+    const key = JSON.stringify(v);
+    if (key === villageKey) return;
+    villageKey = key;
+    $('.q-title').textContent = v.title;
+    $('.q-lvl').textContent = t.level(v.level);
+    $<HTMLElement>('.q-bar b').style.width = `${Math.round((v.stars / v.need) * 100)}%`;
+    $('.q-stars').textContent = t.starsTo(v.stars, v.need);
+    qList.innerHTML = v.quests.length
+      ? v.quests
+          .map(
+            (q) => `<article class="quest${q.done >= q.need ? ' complete' : ''}">
+          <p class="q-text">${esc(q.text)}</p>
+          <div class="q-prog"><span class="q-pbar"><b style="width:${Math.round((q.done / q.need) * 100)}%"></b></span><small>${q.done}/${q.need}</small></div>
+          <div class="q-meta">
+            <span class="q-stars-r">${STAR.repeat(q.stars)}</span>
+            <span class="q-reward">${q.reward.map(([k, n]) => `<i title="${esc(seedName(k))}">${SEED_ICON[k]}<b>${n}</b></i>`).join('')}</span>
+            ${q.minsLeft !== undefined ? `<span class="q-time">${CLOCK}${esc(t.timeLeft(q.minsLeft))}</span>` : ''}
+            <button class="pill q-reroll" data-reroll="${q.id}" ${v.canReroll ? '' : 'disabled'} title="${v.canReroll ? '' : esc(t.rerollUsed)}">${t.reroll}</button>
+          </div>
+        </article>`,
+          )
+          .join('')
+      : `<p class="empty">${t.noQuests}</p>`;
+    qAch.innerHTML = `<p class="count">${t.found(v.achievements.filter((a) => a.done).length, v.achievements.length)}</p><div class="grid">${v.achievements
+      .map(
+        (a) =>
+          `<div class="card ${a.done ? 'seen legendary' : 'unseen'}"><span class="dot"></span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small>${a.stars ? `<span class="a-stars">${STAR.repeat(a.stars)}</span>` : ''}</div>`,
+      )
+      .join('')}</div>`;
+  };
+  const openQuests = (open: boolean) => {
+    qsheet.classList.toggle('open', open);
+    qsheet.setAttribute('aria-hidden', String(!open));
+    if (open) {
+      villageKey = '';
+      paintVillage();
+    }
+  };
+  $('.open-quests').addEventListener('click', () => openQuests(!qsheet.classList.contains('open')));
+  $('.close-quests').addEventListener('click', () => openQuests(false));
+  qList.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-reroll]');
+    if (b && !b.disabled) opts.onReroll(Number(b.dataset.reroll));
+  });
+  root.querySelectorAll<HTMLButtonElement>('.qtab').forEach((tab) =>
+    tab.addEventListener('click', () => {
+      const quests = tab.dataset.qtab === 'quests';
+      root.querySelectorAll<HTMLButtonElement>('.qtab').forEach((x) => {
+        x.classList.toggle('on', x === tab);
+        x.setAttribute('aria-selected', String(x === tab));
+      });
+      qList.hidden = !quests;
+      qAch.hidden = quests;
     }),
   );
 
@@ -604,6 +704,10 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       welcomeEl.querySelector('ul')!.innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join('');
       welcomeEl.classList.add('show');
       welcomeEl.setAttribute('aria-hidden', 'false');
+    },
+    setVillage(v) {
+      villageView = v;
+      paintVillage();
     },
     showPhoto(url) {
       preview.querySelector('img')!.src = url;
