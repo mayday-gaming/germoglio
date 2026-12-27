@@ -299,7 +299,11 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     const name = `germoglio-${new Date().toISOString().slice(0, 10)}.jpg`;
     if (downloads) {
       try {
-        const blob = await (await fetch(url)).blob();
+        // Decode the data URL by hand: fetch() of data: may be blocked by the page's policy.
+        const bin = atob(url.slice(url.indexOf(',') + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = new Blob([bytes], { type: 'image/jpeg' });
         await downloads.save({ filename: name, data: blob });
       } catch {
         // Declined or unavailable: the picture is still there to long-press.
