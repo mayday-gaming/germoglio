@@ -105,7 +105,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     <div class="photo-preview" aria-hidden="true">
       <img alt="" />
       <p>${t.savePhoto}</p>
-      <div><a class="pill download" download="germoglio.jpg">${t.download}</a><button class="pill close-preview">${t.close}</button></div>
+      <div><button class="pill download">${t.download}</button><button class="pill close-preview">${t.close}</button></div>
     </div>
     <div class="welcome" role="dialog" aria-label="${t.welcome}" aria-hidden="true">
       <h2>${t.welcome}</h2>
@@ -282,6 +282,34 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     void flash.offsetWidth;
     flash.classList.add('go');
     opts.onShoot();
+  });
+  // Saving a photo: inside Claude through the downloads capability, elsewhere with a plain link.
+  type Downloads = { save: (r: { filename: string; data: Blob }) => Promise<unknown> };
+  const host = (
+    window as unknown as { claude?: { use?: (n: string) => Promise<Downloads | null> } }
+  ).claude;
+  let downloads: Downloads | null = null;
+  host
+    ?.use?.('downloads')
+    .then((d) => (downloads = d))
+    .catch(() => (downloads = null));
+  const dlBtn = $<HTMLButtonElement>('.download');
+  dlBtn.addEventListener('click', async () => {
+    const url = preview.querySelector('img')!.src;
+    const name = `germoglio-${new Date().toISOString().slice(0, 10)}.jpg`;
+    if (downloads) {
+      try {
+        const blob = await (await fetch(url)).blob();
+        await downloads.save({ filename: name, data: blob });
+      } catch {
+        // Declined or unavailable: the picture is still there to long-press.
+      }
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
   });
   $('.close-preview').addEventListener('click', () => {
     preview.classList.remove('show');
@@ -509,7 +537,6 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     },
     showPhoto(url) {
       preview.querySelector('img')!.src = url;
-      preview.querySelector<HTMLAnchorElement>('.download')!.href = url;
       preview.classList.add('show');
       preview.setAttribute('aria-hidden', 'false');
     },
