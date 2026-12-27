@@ -16,6 +16,7 @@ export type Goal =
   | { type: 'stat'; stat: 'pollen' | 'wishes' | 'planted' | 'watered' | 'brambles'; count: number }
   | { type: 'happy'; count: number }
   | { type: 'district'; level: number }
+  | { type: 'herb'; count: number }
   | { type: 'lands'; count: number }
   | { type: 'events'; count: number }
   | { type: 'vitality'; target: number };
@@ -157,6 +158,11 @@ export const QUESTS: QuestTemplate[] = [
     id: 'brambles',
     minLevel: 4,
     goal: (t) => ({ type: 'stat', stat: 'brambles', count: by(t, [2, 4, 6]) }),
+  },
+  {
+    id: 'herb',
+    minLevel: 2,
+    goal: (t) => ({ type: 'herb', count: by(t, [1, 2, 3]) }),
   },
   {
     id: 'trees',
@@ -471,6 +477,30 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     stars: 2,
     it: ['Giardiniere', 'Togli 20 rovi'],
     en: ['Gardener', 'Dig up 20 brambles'],
+  },
+  {
+    id: 'wonderFirst',
+    stars: 2,
+    it: ['Meraviglia', 'Scopri una meraviglia'],
+    en: ['Wonder', 'Discover a wonder'],
+  },
+  {
+    id: 'wonderAll',
+    stars: 6,
+    it: ['Le cinque meraviglie', 'Scopri tutte le meraviglie'],
+    en: ['The five wonders', 'Discover every wonder'],
+  },
+  {
+    id: 'herbHalf',
+    stars: 2,
+    it: ['Botanico', 'Riempi metà dell’erbario'],
+    en: ['Botanist', 'Fill half the herbarium'],
+  },
+  {
+    id: 'herbAll',
+    stars: 6,
+    it: ['L’erbario completo', 'Riempi ogni pagina dell’erbario'],
+    en: ['The complete herbarium', 'Fill every page of the herbarium'],
   },
   {
     id: 'level10',

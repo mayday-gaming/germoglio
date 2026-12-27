@@ -118,6 +118,14 @@ export function questText(g: Goal): string {
         : g.count === 1
           ? 'Make a house happy'
           : `Keep ${g.count} houses happy at once`;
+    case 'herb':
+      return it
+        ? g.count === 1
+          ? 'Aggiungi una pagina all’erbario'
+          : `Aggiungi ${g.count} pagine all’erbario`
+        : g.count === 1
+          ? 'Add a page to the herbarium'
+          : `Add ${g.count} pages to the herbarium`;
     case 'district':
       return it
         ? `Porta un quartiere al livello ${g.level}`

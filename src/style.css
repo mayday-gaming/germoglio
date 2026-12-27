@@ -1198,7 +1198,8 @@ button:focus-visible,
 .open-quests {
   position: relative;
 }
-.open-quests .lvl {
+.open-quests .lvl,
+.open-herb .lvl {
   position: absolute;
   right: -4px;
   top: -4px;
@@ -1448,4 +1449,96 @@ button:focus-visible,
 }
 .tool.under .count {
   visibility: hidden;
+}
+
+/* ---------- M12: herbarium and wonders ---------- */
+.herbsheet {
+  z-index: 5;
+}
+.herb-body {
+  overflow-y: auto;
+}
+.herb-h {
+  margin: 18px 0 4px;
+  font:
+    600 13px/1.2 ui-rounded,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(30, 20%, 45%);
+}
+.quest.wonder {
+  grid-template-columns: 52px 1fr;
+  align-items: center;
+}
+.quest.wonder .w-icon svg {
+  width: 52px;
+  height: 52px;
+  filter: grayscale(1) opacity(0.35);
+  transition: filter 0.4s ease;
+}
+.quest.wonder.complete .w-icon svg {
+  filter: none;
+}
+.quest.wonder h4 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+.quest.wonder p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  font-style: italic;
+  color: hsl(30, 15%, 32%);
+}
+.quest.wonder.complete p {
+  font-style: normal;
+}
+.quest.wonder small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: hsl(30, 15%, 50%);
+}
+.quest.wonder.active small {
+  color: hsl(104, 40%, 35%);
+}
+.herb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+  padding: 6px 0 24px;
+}
+.herb-page {
+  margin: 0;
+  padding: 6px 6px 8px;
+  border-radius: 14px;
+  background: hsla(40, 50%, 99%, 0.8);
+  box-shadow: 0 2px 8px hsla(30, 30%, 30%, 0.08);
+  text-align: center;
+}
+.herb-page img {
+  width: 100%;
+  aspect-ratio: 112 / 100;
+  display: block;
+}
+.herb-page figcaption b {
+  display: block;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.herb-page figcaption small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: hsl(30, 15%, 48%);
+}
+.herb-page.unseen {
+  background: hsla(40, 30%, 92%, 0.6);
+  box-shadow: none;
+}
+.diary.intro .herb-page {
+  animation: card-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

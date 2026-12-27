@@ -4,7 +4,18 @@ import { randomSeedCode } from './core/rng';
 import { lang, t } from './i18n';
 import { attachInput } from './input/input';
 import { Renderer, type Picked, type Tone } from './render/renderer';
+import {
+  pageHint,
+  pageName,
+  WONDER_ICON,
+  wonderEffect,
+  wonderFound,
+  wonderName,
+  wonderRiddle,
+} from './i18n/herb';
 import { districtName, hoodText } from './i18n/hood';
+import { herbThumb } from './render/thumbs';
+import { HERB_PAGES, WONDER_ORDER } from './sim/wonders';
 import { NEED_ORDER } from './sim/neighbourhood';
 import { forgetWorld, lastSeed, loadFlag, loadWorld, saveFlag, saveWorld } from './save/storage';
 import { loadSettings, saveSettings } from './settings';
@@ -17,7 +28,7 @@ import { Sim, type PlantResult } from './sim/sim';
 import { biomeName, eventTitle, plantTitle, seedName, wishLine } from './i18n/content';
 import { achievementText, levelTitle, questText } from './i18n/quests';
 import { ACHIEVEMENTS, starsForLevel } from './sim/village/data';
-import type { VillageView } from './ui/hud';
+import type { HerbView, VillageView } from './ui/hud';
 import { createHud, type Inspect } from './ui/hud';
 import { createWorld } from './world/world';
 
@@ -103,6 +114,7 @@ const hud = createHud(document.getElementById('hud')!, {
     renderer.photo = on;
     if (on) hud.hideInspect();
   },
+  onHerbOpen: () => hud.setHerbarium(herbView()),
   onReroll: (id) => {
     if (!sim.village.reroll(id)) hud.toast(t.rerollUsed);
     hud.setVillage(villageView());
@@ -193,6 +205,26 @@ function growWhileAway(s: Sim, savedAt: number | undefined): string[] | null {
 }
 
 /** What the quests panel shows. */
+function herbView(): HerbView {
+  const w = sim.wonders;
+  return {
+    pages: HERB_PAGES.filter((id) => !id.startsWith('wonder:')).map((id) => {
+      const seen = w.herb.has(id);
+      return { id, name: pageName(id), hint: pageHint(id), seen, img: herbThumb(id, seen) };
+    }),
+    wonders: WONDER_ORDER.map((id) => ({
+      id,
+      name: wonderName(id),
+      riddle: wonderRiddle(id),
+      effect: wonderEffect(id),
+      icon: WONDER_ICON[id],
+      seen: w.found.has(id),
+      active: w.list.some((x) => x.id === id),
+    })),
+  };
+}
+let herbStamp = '';
+
 function villageView(): VillageView {
   const v = sim.village;
   return {
@@ -513,6 +545,22 @@ startLoop({
           audio.happening('legendary');
           const unlocked = Object.keys(e.gift).find((k) => t.unlock[k]);
           if (unlocked) setTimeout(() => hud.caption(t.unlock[unlocked]!), 4500);
+        } else if (e.type === 'wonder') {
+          if (e.first) {
+            hud.announce(wonderFound(e.wonder.id), wonderEffect(e.wonder.id));
+            audio.happening('legendary');
+          } else hud.caption(wonderFound(e.wonder.id));
+        } else if (e.type === 'wonderGift') {
+          if (e.stars) hud.caption(`${wonderName(e.wonder.id)}: +${e.stars} ★`);
+          else {
+            const gifts = Object.entries(e.gift)
+              .map(([k, n]) => `${n} ${seedName(k as keyof typeof SEEDS).toLowerCase()}`)
+              .join(', ');
+            hud.caption(`${wonderName(e.wonder.id)}: ${gifts}`);
+            hud.setPouch(sim.pouch);
+          }
+        } else if (e.type === 'herb') {
+          if (!e.id.startsWith('wonder:') && sim.tick > 200) hud.toast(t.newPage(pageName(e.id)));
         } else if (e.type === 'district') {
           const name = districtName(e.name);
           if (e.first) hud.announce(hoodText.founded(name), hoodText.districtSub());
@@ -591,6 +639,11 @@ startLoop({
       hud.setVitality(sim.progress(), sim.island.revealed.size);
       hud.setDiary(sim.director.diary, sim.director.seen);
       hud.setVillage(villageView());
+      const stamp = `${sim.wonders.herb.size}|${sim.wonders.list.map((x) => x.id).join()}`;
+      if (stamp !== herbStamp) {
+        herbStamp = stamp;
+        hud.setHerbarium(herbView());
+      }
       const year = Math.floor((sim.clock.day - 1) / 16);
       if (
         sim.clock.season === 'winter' &&

@@ -18,6 +18,7 @@ import { revealThreshold, VITALITY } from './data/progress';
 import { Director, type DirectorState, type Happening, type Wish } from './events/director';
 import { Village, type Quest, type VillageState } from './village/village';
 import { HAPPY_POLLEN, Neighbourhood, type DistrictName, type HoodState } from './neighbourhood';
+import { CRYSTAL_BOOST, Wonders, type Wonder, type WondersState } from './wonders';
 import {
   FORM_NAMES,
   POLLEN_EVERY,
@@ -127,7 +128,15 @@ export type SimEvent =
   | { type: 'watered'; gx: number; gy: number }
   | { type: 'happy'; gx: number; gy: number }
   | { type: 'district'; id: number; name: DistrictName; level: number; first: boolean }
-  | { type: 'bramble'; gx: number; gy: number; first: boolean };
+  | { type: 'bramble'; gx: number; gy: number; first: boolean }
+  | { type: 'wonder'; wonder: Wonder; first: boolean }
+  | {
+      type: 'wonderGift';
+      wonder: Wonder;
+      gift: Partial<Record<SeedKind, number>>;
+      stars: number;
+    }
+  | { type: 'herb'; id: string };
 
 export type PlantResult = 'ok' | 'stack' | 'occupied' | 'water' | 'soil' | 'empty' | 'notReady';
 
@@ -156,6 +165,7 @@ export interface SimSave {
   /** Quests, level and achievements, and running totals (absent in older saves). */
   village?: VillageState;
   hood?: HoodState;
+  wonders?: WondersState;
   stats?: Stats;
 }
 
@@ -280,6 +290,8 @@ export class Sim {
   };
   /** Houses, their wishes and districts. */
   hood: Neighbourhood;
+  /** Wonders and the herbarium. */
+  wonders: Wonders;
   /** Persistent scratch buffer for moisture sources (no per-tick allocation). */
   private source: Float32Array;
 
@@ -297,6 +309,7 @@ export class Sim {
     this.director = new Director(this);
     this.village = new Village(this);
     this.hood = new Neighbourhood(this);
+    this.wonders = new Wonders(this);
   }
 
   idx(gx: number, gy: number) {
@@ -577,6 +590,7 @@ export class Sim {
     if (p.wilted || p.frozen) return 0;
     const def = SEEDS[p.kind];
     let f = SEASON_GROWTH[this.clock.season];
+    if (this.wonders?.boosted.has(this.idx(p.gx, p.gy))) f *= CRYSTAL_BOOST;
     if (!def.wild && this.neighbours(p).some((n) => n.kind === 'bramble' && n.stage >= 2))
       f *= BRAMBLE_SLOW;
     if (def.dayGrower) f *= 0.2 + 0.8 * this.clock.daylight;
@@ -632,6 +646,7 @@ export class Sim {
     if (Math.floor(prevTick / TICKS_PER_SECOND) !== Math.floor(this.tick / TICKS_PER_SECOND)) {
       this.updateHardship();
       this.updateBrambles();
+      this.wonders.update();
       this.hood.update();
       this.checkReveal();
       this.director.update();
@@ -1087,6 +1102,7 @@ export class Sim {
       director: this.director.save(),
       village: this.village.save(),
       hood: this.hood.save(),
+      wonders: this.wonders.save(),
       stats: { ...this.stats },
       savedAt: Date.now(),
     };
@@ -1129,6 +1145,7 @@ export class Sim {
     if (raw.v === 3 && raw.director) this.director.load(raw.director);
     if (raw.v === 3 && raw.village) this.village.load(raw.village);
     if (raw.v === 3) this.hood.load(raw.hood);
+    this.wonders.load(raw.v === 3 ? raw.wonders : undefined);
     if (raw.v === 3 && raw.stats) this.stats = { ...this.stats, ...raw.stats };
     this.dirty = true;
     this.refreshForms();

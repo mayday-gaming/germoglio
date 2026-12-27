@@ -7,7 +7,7 @@ import type { DiaryEntry, Wish } from '../sim/events/director';
 import { EVENT_KINDS } from '../sim/events/data';
 import { eventTitle, seedName, wishLine } from '../i18n/content';
 import { dataUrlToBlob, offerFile } from './files';
-import { CLOCK, FLAG, SHOVEL, STAR } from './icons';
+import { CLOCK, FLAG, HERB, SHOVEL, STAR } from './icons';
 import { BOOK, CAMERA, CLOSE, SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN, WISH } from './icons';
 
 export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | { type: 'dig' } | null;
@@ -21,7 +21,21 @@ export interface Inspect {
   hue: number;
 }
 
+export interface HerbView {
+  pages: { id: string; name: string; hint: string; seen: boolean; img: string }[];
+  wonders: {
+    id: string;
+    name: string;
+    riddle: string;
+    effect: string;
+    icon: string;
+    seen: boolean;
+    active: boolean;
+  }[];
+}
+
 export interface Hud {
+  setHerbarium: (v: HerbView) => void;
   setSeed: (code: string) => void;
   dismissHint: () => void;
   setPouch: (pouch: Record<SeedKind, number>) => void;
@@ -86,6 +100,8 @@ interface HudOptions {
   onPhotoMode: (on: boolean) => void;
   onShoot: () => void;
   onReroll: (id: number) => void;
+  /** The herbarium is about to open: refresh its pages. */
+  onHerbOpen: () => void;
   settings: Settings;
   onSettings: (s: Partial<Settings>) => void;
   onExport: () => void;
@@ -140,6 +156,10 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <div class="q-list pages"></div>
       <div class="q-ach collection" hidden></div>
     </section>
+    <section class="diary herbsheet" aria-label="${t.herb}" aria-hidden="true">
+      <header><h2>${t.herb}</h2><button class="icon-btn close-herb" aria-label="${t.close}">${CLOSE}</button></header>
+      <div class="herb-body pages"></div>
+    </section>
     <div class="photo-bar">
       <button class="shutter" aria-label="${t.shoot}"><span></span></button>
       <button class="icon-btn close-photo" aria-label="${t.close}">${CLOSE}</button>
@@ -158,6 +178,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     <div class="sound">
       <button class="icon-btn open-quests" aria-label="${t.quests}" title="${t.quests}">${FLAG}<span class="lvl"></span></button>
       <button class="icon-btn open-diary" aria-label="${t.diary}" title="${t.diary}">${BOOK}</button>
+      <button class="icon-btn open-herb" aria-label="${t.herb}" title="${t.herb}">${HERB}<span class="lvl"></span></button>
       <button class="icon-btn open-photo" aria-label="${t.photo}" title="${t.photo}">${CAMERA}</button>
       <button class="icon-btn mute" aria-label="${t.mute}" title="${t.mute}"></button>
       <button class="icon-btn open-vol" aria-label="${t.settings}" title="${t.settings}" aria-expanded="false">${SPEAKER.sliders}</button>
@@ -372,6 +393,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       .join('')}</div>`;
   };
   const openDiary = (open: boolean) => {
+    if (open) closeSheets(diary);
     diary.classList.toggle('open', open);
     if (open) intro(diary);
     diary.setAttribute('aria-hidden', String(!open));
@@ -438,6 +460,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       .join('')}</div>`;
   };
   const openQuests = (open: boolean) => {
+    if (open) closeSheets(qsheet);
     qsheet.classList.toggle('open', open);
     if (open) intro(qsheet);
     qsheet.setAttribute('aria-hidden', String(!open));
@@ -471,6 +494,66 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     root.classList.toggle('photo', on);
     opts.onPhotoMode(on);
   };
+  // ---- Herbarium and wonders ----
+  const herbSheet = $('.herbsheet');
+  const herbBody = $('.herb-body');
+  let herbView: HerbView | null = null;
+  let herbKey = '';
+  const paintHerb = () => {
+    const v = herbView;
+    if (!v || !herbSheet.classList.contains('open')) return;
+    const key =
+      v.pages.map((p) => (p.seen ? 1 : 0)).join('') +
+      v.wonders.map((w) => (w.seen ? 1 : 0) + (w.active ? 2 : 0)).join('');
+    if (key === herbKey) return;
+    herbKey = key;
+    const seen = v.pages.filter((p) => p.seen).length;
+    herbBody.innerHTML = `<p class="count">${esc(t.herbCount(seen, v.pages.length))}</p>
+      <h3 class="herb-h">${esc(t.wonders)}</h3>
+      <div class="wonder-list">${v.wonders
+        .map(
+          (
+            w,
+          ) => `<article class="quest wonder ${w.seen ? 'complete' : ''} ${w.active ? 'active' : ''}">
+            <span class="w-icon">${w.icon}</span>
+            <div><h4>${esc(w.seen ? w.name : '???')}</h4><p>${esc(w.seen ? w.effect : w.riddle)}</p>
+            ${w.seen ? `<small>${esc(w.active ? t.wonderActive : t.wonderBroken)}</small>` : `<small>${esc(t.riddle)}</small>`}</div>
+          </article>`,
+        )
+        .join('')}</div>
+      <h3 class="herb-h">${esc(t.herbPages)}</h3>
+      <div class="herb-grid">${v.pages
+        .map(
+          (
+            p,
+          ) => `<figure class="herb-page ${p.seen ? 'seen' : 'unseen'}" title="${esc(p.seen ? p.name : p.hint)}">
+            <img src="${p.img}" alt="" />
+            <figcaption><b>${esc(p.seen ? p.name : '???')}</b>${p.seen ? '' : `<small>${esc(p.hint)}</small>`}</figcaption>
+          </figure>`,
+        )
+        .join('')}</div>`;
+  };
+  const openHerb = (open: boolean) => {
+    if (open) closeSheets(herbSheet);
+    herbSheet.classList.toggle('open', open);
+    herbSheet.setAttribute('aria-hidden', String(!open));
+    if (open) {
+      opts.onHerbOpen();
+      herbKey = '';
+      paintHerb();
+      intro(herbSheet);
+    }
+  };
+  function closeSheets(except: HTMLElement) {
+    for (const el of [diary, qsheet, herbSheet])
+      if (el !== except && el.classList.contains('open')) {
+        el.classList.remove('open');
+        el.setAttribute('aria-hidden', 'true');
+      }
+  }
+  $('.open-herb').addEventListener('click', () => openHerb(!herbSheet.classList.contains('open')));
+  $('.close-herb').addEventListener('click', () => openHerb(false));
+
   $('.open-photo').addEventListener('click', () => setPhoto(true));
   $('.close-photo').addEventListener('click', () => setPhoto(false));
   $('.shutter').addEventListener('click', () => {
@@ -664,6 +747,12 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       }
     },
     tool: () => tool,
+    setHerbarium(v) {
+      herbView = v;
+      const seen = v.pages.filter((p) => p.seen).length;
+      $('.open-herb .lvl').textContent = String(seen);
+      paintHerb();
+    },
     selectTool(key) {
       if (key === 'none') {
         if (tool) choose(tool);

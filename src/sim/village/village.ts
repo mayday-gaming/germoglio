@@ -4,6 +4,7 @@ import { CHUNK, chunkKey, frontier } from '../../world/world';
 import { DAY_SECONDS, TICKS_PER_SECOND } from '../clock';
 import { BASE_SEEDS, LEVEL_UNLOCKS, MAX_STAGE, SEEDS, type SeedKind } from '../data/seeds';
 import type { Plant, Sim } from '../sim';
+import { HERB_PAGES, WONDER_ORDER } from '../wonders';
 import {
   ACHIEVEMENTS,
   QUESTS,
@@ -107,6 +108,8 @@ export class Village {
         return s.reveals.length;
       case 'events':
         return s.director.history.size;
+      case 'herb':
+        return s.wonders.herb.size;
       default:
         return 0;
     }
@@ -322,6 +325,10 @@ export class Village {
       district: () => s.hood.districts.length > 0,
       districtTop: () => s.hood.topDistrict() >= 5,
       gardener: () => s.stats.brambles >= 20,
+      wonderFirst: () => s.wonders.found.size >= 1,
+      wonderAll: () => s.wonders.found.size >= WONDER_ORDER.length,
+      herbHalf: () => s.wonders.herb.size >= HERB_PAGES.length / 2,
+      herbAll: () => s.wonders.herb.size >= HERB_PAGES.length,
       level5: () => this.level >= 5,
       level10: () => this.level >= 10,
     };

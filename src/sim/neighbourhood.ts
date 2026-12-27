@@ -197,9 +197,10 @@ export class Neighbourhood {
           if (p.base) kinds.set(p.base, (kinds.get(p.base) ?? 0) + 1);
         }
       const happy = members.filter((k) => this.houses.get(k)!.happy).length;
+      const plaza = members.some((k) => s.wonders?.plazaHouses.has(k)) ? 1 : 0;
       const level = Math.max(
         1,
-        Math.min(5, Math.floor(kinds.size / 2) + (happy / members.length >= 0.6 ? 1 : 0)),
+        Math.min(5, Math.floor(kinds.size / 2) + (happy / members.length >= 0.6 ? 1 : 0) + plaza),
       );
       let name = this.names.get(id);
       if (!name) {

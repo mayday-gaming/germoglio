@@ -13,6 +13,7 @@ import { SEA_BOTTOM, SEA_TOP } from './palette';
 import { Atmosphere, type AtmosState } from './atmosphere';
 import { HappeningLayer } from './happenings';
 import { Fauna } from './fauna';
+import { wonderDrawables } from './wonders';
 import { Inhabitants } from './life';
 import { Particles } from './particles';
 import { PlantLayer } from './plants';
@@ -414,6 +415,7 @@ export class Renderer {
     const people = this.people.drawables(this.sim, time, atmos.night, m, peopleLights, wishHomes);
     this.fauna.update(this.sim, dt, atmos.night);
     people.push(...this.fauna.drawables(this.sim, time, atmos.night, m, atmos.snow));
+    people.push(...wonderDrawables(this.sim, time, atmos.night, m));
     this.plants.draw(ctx, this.sim, dt, time, view, m, atmos, people);
     for (const h of this.plants.hearts.splice(0))
       this.particles.burst({

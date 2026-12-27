@@ -111,6 +111,26 @@ export class PlantLayer {
   /** Feed simulation events: spawn animations and particles. */
   handle(events: SimEvent[], sim: Sim, particles: Particles) {
     for (const e of events) {
+      if (e.type === 'wonder') {
+        const w = e.wonder;
+        for (const t of w.tiles) this.poke(t, 1, 0.08 * ((t * 7) % 5));
+        const wc = this.center(sim.island, Math.round(w.cx), Math.round(w.cy));
+        for (let i = 0; i < 3; i++)
+          particles.burst({
+            x: wc.x,
+            y: wc.y - 20,
+            count: 14,
+            hue: [44, 200, 330][i]!,
+            sat: 80,
+            light: 72,
+            speed: 50,
+            up: 50,
+            gravity: 30,
+            life: 1.8,
+            size: 1.8,
+          });
+        continue;
+      }
       if (!('gx' in e)) continue;
       const c = this.center(sim.island, e.gx, e.gy);
       const k = sim.idx(e.gx, e.gy);

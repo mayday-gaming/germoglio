@@ -147,3 +147,9 @@ export function wishLine(id: string, italian: string) {
   const i = def ? Math.max(0, def.lines.indexOf(italian)) : 0;
   return EN_WISHES[id]?.[i] ?? italian;
 }
+
+/** Name of a form at its grown look, for the herbarium. */
+export function formTitleFor(form: FormId) {
+  const n = (en ? EN_FORMS : FORM_NAMES)[form];
+  return typeof n === 'string' ? n : n[MAX_STAGE]!;
+}
