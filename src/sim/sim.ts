@@ -15,6 +15,7 @@ import {
   type World,
 } from '../world/world';
 import { revealThreshold, VITALITY } from './data/progress';
+import { Director, type DirectorState, type Happening, type Wish } from './events/director';
 import {
   FORM_NAMES,
   POLLEN_EVERY,
@@ -73,6 +74,10 @@ export type SimEvent =
   | { type: 'collected'; gx: number; gy: number; kind: SeedKind }
   | { type: 'pollenLost'; gx: number; gy: number; kind: SeedKind }
   | { type: 'discovered'; kind: SeedKind }
+  | { type: 'happening'; ev: Happening }
+  | { type: 'wish'; wish: Wish }
+  | { type: 'wishGranted'; wish: Wish; text: string }
+  | { type: 'chain'; text: string }
   | {
       type: 'revealed';
       cx: number;
@@ -104,6 +109,10 @@ export interface SimSave {
   pollen: [number, Pollen][];
   discovered: SeedKind[];
   reveals: Reveal[];
+  /** Events, diary and wishes (absent in early v3 saves). */
+  director?: DirectorState;
+  /** Wall-clock time of the save, for growth while away. */
+  savedAt?: number;
 }
 
 interface SimSaveV2 {
@@ -189,6 +198,8 @@ export class Sim {
   /** Lands that appeared, in order. */
   reveals: Reveal[] = [];
   private lastRevealTick = -Infinity;
+  /** Events, wishes and the diary. */
+  director: Director;
   /** Persistent scratch buffer for moisture sources (no per-tick allocation). */
   private source: Float32Array;
 
@@ -203,6 +214,7 @@ export class Sim {
     for (const key of island.revealed.keys()) this.computeBaseMoisture(key);
     this.moisture.set(this.base);
     this.clock = clockAt(0, this.seed);
+    this.director = new Director(this);
   }
 
   idx(gx: number, gy: number) {
@@ -430,7 +442,9 @@ export class Sim {
   }
 
   step(dt: number) {
-    this.tick++;
+    // Normally one tick per step; bigger steps (fast-forward) move the clock further.
+    const prevTick = this.tick;
+    this.tick += Math.max(1, Math.round(dt * TICKS_PER_SECOND));
     this.salt = 0;
     this.clock = clockAt(this.tick, this.seed);
     this.updateMoisture(dt);
@@ -462,7 +476,10 @@ export class Sim {
     }
     this.expirePollen();
     if (this.dirty) this.refreshForms();
-    if (this.tick % TICKS_PER_SECOND === 0) this.checkReveal();
+    if (Math.floor(prevTick / TICKS_PER_SECOND) !== Math.floor(this.tick / TICKS_PER_SECOND)) {
+      this.checkReveal();
+      this.director.update();
+    }
   }
 
   private trySpread(p: Plant, dt: number) {
@@ -769,6 +786,15 @@ export class Sim {
     }
   }
 
+  /**
+   * Growth while the player was away, in coarse half-second steps.
+   * Events produced meanwhile stay in the queue for the summary.
+   */
+  fastForward(seconds: number) {
+    const steps = Math.floor(seconds / 0.5);
+    for (let i = 0; i < steps; i++) this.step(0.5);
+  }
+
   drainEvents() {
     const e = this.events;
     this.events = [];
@@ -792,6 +818,8 @@ export class Sim {
       pollen: [...this.pollen.entries()].map(([k, p]) => [k, { ...p }]),
       discovered: [...this.discovered],
       reveals: this.reveals.map((r) => ({ ...r })),
+      director: this.director.save(),
+      savedAt: Date.now(),
     };
   }
 
@@ -829,6 +857,7 @@ export class Sim {
     // Anything already in the pouch or in the ground has obviously been found.
     for (const [k, n] of Object.entries(this.pouch)) if (n > 0) this.discovered.add(k as SeedKind);
     for (const p of this.plants.values()) this.discovered.add(p.kind);
+    if (raw.v === 3 && raw.director) this.director.load(raw.director);
     this.dirty = true;
     this.refreshForms();
     this.events = [];

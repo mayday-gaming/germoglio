@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { revealThreshold } from '../src/sim/data/progress';
 import { Sim } from '../src/sim/sim';
 import { generateIsland, isWater, tileAt } from '../src/world/island';
-import { CHUNK, chunkKey, chunkXY, createWorld, frontier, HOME, revealChunk } from '../src/world/world';
+import {
+  CHUNK,
+  chunkKey,
+  chunkXY,
+  createWorld,
+  frontier,
+  HOME,
+  revealChunk,
+} from '../src/world/world';
 
 const run = (sim: Sim, seconds: number) => {
   for (let i = 0; i < seconds * 20; i++) sim.step(0.05);
@@ -43,7 +51,8 @@ describe('chunked world', () => {
       expect(land, biome).toBeGreaterThan(60);
       // The border column between the chunks now has shallow water.
       let shallow = 0;
-      for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++) if (tileAt(world, cx * CHUNK, y)!.kind === 'water') shallow++;
+      for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++)
+        if (tileAt(world, cx * CHUNK, y)!.kind === 'water') shallow++;
       expect(shallow, biome).toBeGreaterThan(0);
     }
   });
@@ -74,7 +83,10 @@ describe('new lands', () => {
     expect(ev).toBeDefined();
     if (ev?.type !== 'revealed') return;
     expect(sim.island.revealed.size).toBe(2);
-    for (const [k, n] of Object.entries(ev.gift)) expect(sim.pouch[k as keyof typeof sim.pouch]).toBe(pouchBefore[k as keyof typeof sim.pouch] + n);
+    for (const [k, n] of Object.entries(ev.gift))
+      expect(sim.pouch[k as keyof typeof sim.pouch]).toBe(
+        pouchBefore[k as keyof typeof sim.pouch] + n,
+      );
     expect(sim.reveals).toHaveLength(1);
     expect(sim.nextThreshold()).toBe(revealThreshold(1));
   });
@@ -96,10 +108,15 @@ describe('new lands', () => {
       v: 2 as const,
       seedCode: 'K7Q2-9XMB',
       tick: 100,
-      plants: [{ kind: 'moss' as const, gx: 20, gy: 21, stage: 3, progress: 0, variant: 1, gen: 0 }],
+      plants: [
+        { kind: 'moss' as const, gx: 20, gy: 21, stage: 3, progress: 0, variant: 1, gen: 0 },
+      ],
       pouch: { moss: 5 },
       wet: Array.from({ length: 44 * 44 }, (_, i) => (i === 21 * 44 + 20 ? 0.5 : 0)),
-      pollen: [[21 * 44 + 20, { kind: 'moss' as const, born: 90 }]] as [number, { kind: 'moss'; born: number }][],
+      pollen: [[21 * 44 + 20, { kind: 'moss' as const, born: 90 }]] as [
+        number,
+        { kind: 'moss'; born: number },
+      ][],
       discovered: [],
     };
     const sim = new Sim(createWorld('K7Q2-9XMB'));

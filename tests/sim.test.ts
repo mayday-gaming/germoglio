@@ -81,9 +81,13 @@ describe('simulation', () => {
         .slice(0, 6)
         .forEach(([x, y], k) => sim.plant(x, y, (['moss', 'wood', 'water'] as const)[k % 3]!));
       run(sim, 240);
-      return sim.save();
+      const { savedAt: _ignored, ...rest } = sim.save();
+      void _ignored;
+      return rest;
     };
-    expect(script(new Sim(createWorld('K7Q2-9XMB')))).toEqual(script(new Sim(createWorld('K7Q2-9XMB'))));
+    expect(script(new Sim(createWorld('K7Q2-9XMB')))).toEqual(
+      script(new Sim(createWorld('K7Q2-9XMB'))),
+    );
   });
 
   it('round-trips through save and load', () => {
