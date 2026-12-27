@@ -8,6 +8,8 @@ import { windAt } from './fx';
 import { isoX, isoY, TILE_H, TILE_W, toGrid } from './iso';
 import { SEA_BOTTOM, SEA_TOP } from './palette';
 import { Atmosphere, type AtmosState } from './atmosphere';
+import { HappeningLayer } from './happenings';
+import { Inhabitants } from './life';
 import { Particles } from './particles';
 import { PlantLayer } from './plants';
 import { setTerrainSeason, surfaceLevel } from './terrain';
@@ -37,6 +39,12 @@ export class Renderer {
   private island!: World;
   private sim!: Sim;
   private chunks = new ChunkLayer();
+  private people = new Inhabitants();
+  private happenings = new HappeningLayer();
+  /** Photo mode hides debug overlays and edge markers. */
+  photo = false;
+  /** Screen positions of edge markers for events out of view (for tapping). */
+  markers: { x: number; y: number; wx: number; wy: number }[] = [];
   private nextTimer = 0;
   private fogCanvas = document.createElement('canvas');
   private nextKey: number | null = null;
@@ -355,12 +363,21 @@ export class Renderer {
     this.chunks.drawWater(ctx, time, view, m);
     this.chunks.drawLand(ctx, time, view, m, (i) => this.sim.plants.has(i), atmos.season);
     this.drawHighlight(ctx, dt);
-    this.plants.draw(ctx, this.sim, dt, time, view, m, atmos);
+    const wishHomes = new Set(this.sim.director.wishes.map((w) => this.sim.idx(w.gx, w.gy)));
+    this.people.update(this.sim, dt, atmos.night);
+    const peopleLights: import('./plants').Light[] = [];
+    const people = this.people.drawables(this.sim, time, atmos.night, m, peopleLights, wishHomes);
+    this.plants.draw(ctx, this.sim, dt, time, view, m, atmos, people);
     this.drawRipples(ctx, dt);
     this.particles.draw(ctx, dt);
     ctx.restore();
 
     this.chunks.drawClouds(ctx, view, 1 + atmos.overcast * 2.5);
+    const simTick = this.sim.tick;
+    ctx.save();
+    ctx.translate(0, rise);
+    this.happenings.draw(ctx, this.sim, simTick, m);
+    ctx.restore();
     // Which fog bank thins next changes rarely: refresh it twice a second.
     this.nextTimer -= dt;
     if (this.nextTimer <= 0) {
@@ -422,7 +439,15 @@ export class Renderer {
     ctx.restore();
     ctx.save();
     ctx.translate(0, rise);
-    this.atmosphere.lights(ctx, this.plants.lights, atmos, time, this.fireflies, m);
+    this.atmosphere.lights(
+      ctx,
+      [...this.plants.lights, ...peopleLights],
+      atmos,
+      time,
+      this.fireflies,
+      m,
+    );
+    this.happenings.drawGlow(ctx, this.sim, simTick, m);
     ctx.restore();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.atmosphere.weather(ctx, W, H, this.dpr, dt, atmos, wind.dx, m);
@@ -442,13 +467,83 @@ export class Renderer {
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, W, H);
 
-    if (this.showFps) {
+    this.drawMarkers(ctx, time);
+
+    if (this.showFps && !this.photo) {
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.fillRect(8 * this.dpr, 8 * this.dpr + 70 * this.dpr, 70 * this.dpr, 22 * this.dpr);
       ctx.fillStyle = '#fff';
       ctx.font = `${12 * this.dpr}px ui-monospace, monospace`;
       ctx.fillText(`${this.fps.toFixed(0)} fps`, 16 * this.dpr, 24 * this.dpr + 70 * this.dpr);
     }
+  }
+
+  /** Little glowing markers at the screen edge pointing at special events out of view. */
+  private drawMarkers(ctx: CanvasRenderingContext2D, time: number) {
+    this.markers = [];
+    if (this.photo) return;
+    const cam = this.camera;
+    const pad = 26;
+    for (const s of this.happenings.spots) {
+      if (s.rarity === 'common') continue;
+      const p = this.worldToScreen(s.x, s.y);
+      const vw = cam.viewW;
+      const vh = cam.viewH;
+      if (p.x > 0 && p.x < vw && p.y > 70 && p.y < vh - 90) continue;
+      const cx = Math.min(vw - pad, Math.max(pad, p.x));
+      const cy = Math.min(vh - 100, Math.max(100, p.y));
+      const ang = Math.atan2(p.y - cy, p.x - cx);
+      const pulse = 0.75 + 0.25 * Math.sin(time * 3);
+      const d = this.dpr;
+      ctx.save();
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+      const colour =
+        s.rarity === 'legendary'
+          ? '255,214,110'
+          : s.rarity === 'rare'
+            ? '200,170,255'
+            : '255,255,255';
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 18);
+      g.addColorStop(0, `rgba(${colour},${(0.85 * pulse).toFixed(3)})`);
+      g.addColorStop(1, `rgba(${colour},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - 18, cy - 18, 36, 36);
+      ctx.translate(cx, cy);
+      ctx.rotate(ang);
+      ctx.fillStyle = `rgba(${colour},0.95)`;
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(2, -5);
+      ctx.lineTo(2, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      this.markers.push({ x: cx, y: cy, wx: s.x, wy: s.y });
+    }
+  }
+
+  /** A marker under the finger? Glide the camera to its event. */
+  tapMarker(sx: number, sy: number) {
+    const m = this.markers.find((k) => Math.hypot(k.x - sx, k.y - sy) < 30);
+    if (!m) return false;
+    this.camera.glideTo(m.wx, m.wy);
+    return true;
+  }
+
+  /** Someone with a wish under the finger? */
+  pickWisher(sx: number, sy: number) {
+    const homes = new Set(this.sim.director.wishes.map((w) => this.sim.idx(w.gx, w.gy)));
+    for (const w of this.people.wishers(this.sim, homes)) {
+      const p = this.worldToScreen(w.x, w.y);
+      if (Math.hypot(p.x - sx, p.y - sy) < 26)
+        return this.sim.director.wishes.find((x) => this.sim.idx(x.gx, x.gy) === w.home) ?? null;
+    }
+    return null;
+  }
+
+  glideTo(gx: number, gy: number) {
+    const c = this.tileCenter({ gx, gy });
+    this.camera.glideTo(c.x, c.y);
   }
 
   private drawHighlight(ctx: CanvasRenderingContext2D, dt: number) {

@@ -4,6 +4,7 @@ import { isWater, tileAt, type Island } from '../world/island';
 import { defaultFormCtx, type Form, type FormCtx } from './forms';
 import { isoX, isoY, LEVEL_H, WATER_DROP } from './iso';
 import type { Particles } from './particles';
+import type { Drawable } from './life';
 import { setRoofSnow } from './shapes';
 import { drawCanal, drawWall, formFor, heightOf } from './specials';
 import { drawTile, surfaceLevel } from './terrain';
@@ -88,7 +89,7 @@ export class PlantLayer {
   /** Feed simulation events: spawn animations and particles. */
   handle(events: SimEvent[], sim: Sim, particles: Particles) {
     for (const e of events) {
-      if (e.type === 'discovered' || e.type === 'revealed') continue;
+      if (!('gx' in e)) continue;
       const c = this.center(sim.island, e.gx, e.gy);
       const k = sim.idx(e.gx, e.gy);
       switch (e.type) {
@@ -345,6 +346,7 @@ export class PlantLayer {
     view: View,
     motion: number,
     atmos: Atmos,
+    extras: Drawable[] = [],
   ) {
     const island = sim.island;
     const f = this.f;
@@ -360,16 +362,25 @@ export class PlantLayer {
     this.syncBubbles(sim);
 
     // One painter's list for plants and links, ordered by depth.
-    type Item = { d: number; plant?: Plant; link?: ReturnType<Sim['links']>[number] };
+    type Item = {
+      d: number;
+      plant?: Plant;
+      link?: ReturnType<Sim['links']>[number];
+      extra?: Drawable;
+    };
     const items: Item[] = [];
     for (const p of sim.plants.values()) items.push({ d: p.gx + p.gy, plant: p });
     for (const l of sim.links()) items.push({ d: (l.ax + l.ay + l.bx + l.by) / 2, link: l });
+    for (const x of extras) items.push({ d: x.d, extra: x });
     items.sort(
-      (a, b) =>
-        a.d - b.d || (a.plant ? a.plant.gx : a.link!.ax) - (b.plant ? b.plant.gx : b.link!.ax),
+      (a, b) => a.d - b.d || (a.plant?.gx ?? a.link?.ax ?? 0) - (b.plant?.gx ?? b.link?.ax ?? 0),
     );
 
     for (const it of items) {
+      if (it.extra) {
+        it.extra.draw(ctx);
+        continue;
+      }
       if (it.link) {
         const l = it.link;
         const c = this.center(island, l.ax, l.ay);
@@ -536,7 +547,7 @@ export class PlantLayer {
       const bob = Math.sin(time * 1.8 + b.x * 0.05) * 2.5 * motion;
       const x = b.x + dx;
       const y = b.y + bob + dy;
-      const r = 8 * scale;
+      const r = 8 * Math.max(0.001, scale);
       ctx.save();
       ctx.globalAlpha = alpha;
       const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r * 1.8);
