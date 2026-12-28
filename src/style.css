@@ -2823,3 +2823,48 @@ button:focus-visible,
   font-weight: 600;
   color: hsl(36, 60%, 36%);
 }
+/* View buttons: rotate and plan view, on the right above the pouch. */
+.view-btns {
+  position: absolute;
+  right: calc(env(safe-area-inset-right) + 14px);
+  bottom: calc(env(safe-area-inset-bottom) + 104px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+.view-btns .icon-btn {
+  width: 40px;
+  height: 40px;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition:
+    background 0.25s ease,
+    color 0.25s ease,
+    transform 0.25s ease;
+}
+.view-btns .icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+.view-btns .view-plan.on {
+  background: hsl(44, 80%, 62%);
+  color: hsl(30, 40%, 20%);
+}
+.view-btns .view-rotate.spin svg {
+  animation: v-spin 0.45s ease;
+}
+.view-btns .view-rotate.spin-back svg {
+  animation: v-spin 0.45s ease reverse;
+}
+@keyframes v-spin {
+  to {
+    transform: rotate(90deg);
+  }
+}
+#hud.photo .view-btns {
+  opacity: 0;
+  pointer-events: none;
+}

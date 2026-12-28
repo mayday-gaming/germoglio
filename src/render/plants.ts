@@ -3,10 +3,11 @@ import { NEED_ORDER, type Need } from '../sim/neighbourhood';
 import type { Plant, Sim, SimEvent } from '../sim/sim';
 import { isWater, tileAt, type Island } from '../world/island';
 import { defaultFormCtx, type Form, type FormCtx } from './forms';
-import { isoX, isoY, LEVEL_H, WATER_DROP } from './iso';
+import { depth, isoX, isoY, LEVEL_H, viewDir, viewNeighbour, WATER_DROP } from './iso';
 import type { Particles } from './particles';
 import type { Drawable } from './life';
 import { setRoofSnow } from './shapes';
+import { SEED_ICON } from '../ui/icons';
 import { SpriteCache } from './spritecache';
 import { drawCanal, drawWall, formFor, heightOf } from './specials';
 import { drawTile, surfaceLevel } from './terrain';
@@ -46,6 +47,37 @@ interface Anim {
   /** Eased 0..1 for a house's wish bubble, and which wish it shows. */
   needK: number;
   need: Need | null;
+  /** Eased 0..1: see-through while it stands in front of what you are looking at. */
+  xray: number;
+}
+
+/** Screen box of a tall thing, to find what it hides. */
+interface Cover {
+  x: number;
+  top: number;
+  base: number;
+  d: number;
+  half: number;
+}
+
+/** A spot the player is looking at: plants standing in front of it turn see-through. */
+export interface Focus {
+  x: number;
+  y: number;
+  d: number;
+}
+
+/** Plan view: each kind's pouch icon, drawn on its tile. */
+const iconCache = new Map<string, HTMLImageElement>();
+function iconFor(kind: SeedKind) {
+  let img = iconCache.get(kind);
+  if (!img) {
+    img = new Image();
+    const svg = SEED_ICON[kind].replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    iconCache.set(kind, img);
+  }
+  return img;
 }
 
 /** A plant dug up with the shovel, sinking back into the earth. */
@@ -153,6 +185,7 @@ export class PlantLayer {
             frostK: 0,
             needK: 0,
             need: null,
+            xray: 0,
           });
           if (e.type === 'sown')
             particles.burst({
@@ -418,6 +451,7 @@ export class PlantLayer {
         frostK: p.frozen ? 1 : 0,
         needK: 0,
         need: null,
+        xray: 0,
       };
       this.anims.set(k, a);
     }
@@ -461,13 +495,22 @@ export class PlantLayer {
           }
         }
       f.lift = (bank === 99 ? 1 : bank) * LEVEL_H + WATER_DROP;
+      const [ax, ay] = viewDir(f.dir[0], f.dir[1]);
+      f.dir = [Math.abs(ax), Math.abs(ay)];
     } else if (p.form === 'pier') {
-      f.dir = sim.pierDir(p.gx, p.gy) ?? [1, 0];
+      f.dir = viewDir(...(sim.pierDir(p.gx, p.gy) ?? [1, 0]));
     } else if (p.form === 'arch') {
       const d = sim.linkedDirs(p.gx, p.gy, 'wall')[0];
-      f.dir = d && d[1] !== 0 ? [0, 1] : [1, 0];
+      f.dir = d && viewDir(d[0], d[1])[1] !== 0 ? [0, 1] : [1, 0];
     }
   }
+
+  /** Spots to keep in view (the tile under the finger). */
+  focus: Focus[] = [];
+  /** 0..1: plan view, everything lowered to footprints with an icon. */
+  flat = 0;
+  private covers: Cover[] = [];
+  private late: (() => void)[] = [];
 
   draw(
     ctx: CanvasRenderingContext2D,
@@ -501,14 +544,15 @@ export class PlantLayer {
       extra?: Drawable;
     };
     const items: Item[] = [];
-    for (const p of sim.plants.values()) items.push({ d: p.gx + p.gy, plant: p });
-    for (const l of sim.links()) items.push({ d: (l.ax + l.ay + l.bx + l.by) / 2, link: l });
+    for (const p of sim.plants.values()) items.push({ d: depth(p.gx, p.gy), plant: p });
+    for (const l of sim.links())
+      items.push({ d: (depth(l.ax, l.ay) + depth(l.bx, l.by)) / 2, link: l });
     for (const x of extras) items.push({ d: x.d, extra: x });
     this.ghosts = this.ghosts.filter((g) => (g.t += dt) < DIG_TIME + 1.2);
     for (const g of this.ghosts) {
       const gc = this.center(island, g.p.gx, g.p.gy);
       items.push({
-        d: g.p.gx + g.p.gy - 0.01,
+        d: depth(g.p.gx, g.p.gy) - 0.01,
         extra: { d: 0, draw: (c) => this.drawGhost(c, g, gc) },
       });
     }
@@ -516,9 +560,16 @@ export class PlantLayer {
       (a, b) => a.d - b.d || (a.plant?.gx ?? a.link?.ax ?? 0) - (b.plant?.gx ?? b.link?.ax ?? 0),
     );
 
+    this.covers.length = 0;
+    this.late.length = 0;
     for (const it of items) {
       if (it.extra) {
-        it.extra.draw(ctx);
+        if (this.flat < 0.98) {
+          ctx.save();
+          ctx.globalAlpha *= 1 - this.flat;
+          it.extra.draw(ctx);
+          ctx.restore();
+        }
         continue;
       }
       if (it.link) {
@@ -541,10 +592,10 @@ export class PlantLayer {
         if (l.type === 'wall') {
           ctx.globalAlpha = Math.min(1, k * 2);
           ctx.scale(1, Math.max(0.01, easeOutBack(k)));
-          drawWall(ctx, l.bx - l.ax, l.by - l.ay);
+          drawWall(ctx, ...viewDir(l.bx - l.ax, l.by - l.ay));
         } else {
           ctx.globalAlpha = easeOutCubic(k);
-          drawCanal(ctx, l.bx - l.ax, l.by - l.ay, time, motion);
+          drawCanal(ctx, ...viewDir(l.bx - l.ax, l.by - l.ay), time, motion);
         }
         ctx.restore();
         continue;
@@ -554,6 +605,18 @@ export class PlantLayer {
     }
 
     setRoofSnow(0);
+    // Little ones hidden behind something tall show through as a pale shape.
+    if (this.flat < 0.5)
+      for (const x of extras) {
+        if (x.x === undefined || x.y === undefined) continue;
+        if (!this.hidden(x.x, x.y, x.d)) continue;
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+        x.draw(ctx);
+        ctx.restore();
+      }
+    // Wishes come last, so a tower in front never hides them.
+    for (const f of this.late) f();
     this.drawBubbles(ctx, dt, time, motion);
 
     // Forget animations for plants that no longer exist.
@@ -620,12 +683,60 @@ export class PlantLayer {
       return;
     }
 
+    // See-through when standing in front of the spot being looked at.
+    const h = heightOf(p);
+    const d = depth(p.gx, p.gy);
+    let front = false;
+    if (h > 14)
+      for (const fo of this.focus)
+        if (d > fo.d + 0.5 && Math.abs(c.x - fo.x) < 30 && fo.y < c.y + 6 && fo.y > c.y - h - 10)
+          front = true;
+    a.xray += ((front ? 1 : 0) - a.xray) * (1 - Math.exp(-dt * 8));
+    if (h > 14 && this.flat < 0.5)
+      this.covers.push({ x: c.x, top: c.y - h, base: c.y + 6, d, half: 22 });
+    const see = 1 - 0.72 * a.xray;
+
+    // Plan view: a footprint with the seed's icon instead of the full shape.
+    if (this.flat > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = this.flat;
+      const hue = SEEDS[p.kind].hue;
+      ctx.fillStyle = `hsla(${hue}, 40%, 62%, 0.55)`;
+      ctx.strokeStyle = `hsla(${hue}, 40%, 38%, 0.7)`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, -11);
+      ctx.lineTo(22, 0);
+      ctx.lineTo(0, 11);
+      ctx.lineTo(-22, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      const img = iconFor(p.kind);
+      const s = 7 + p.stage * 1.6;
+      if (img.complete && img.naturalWidth) ctx.drawImage(img, -s, -s - 2, s * 2, s * 2);
+      if (p.form) {
+        // A small gold dot marks a combination.
+        ctx.fillStyle = 'hsl(44, 90%, 58%)';
+        ctx.beginPath();
+        ctx.arc(s - 1, -s, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      if (this.flat > 0.98) {
+        ctx.restore();
+        return;
+      }
+      ctx.scale(1, 1 - 0.85 * this.flat);
+      ctx.globalAlpha = 1 - this.flat;
+    }
+
     const sinceStart = a.fell ? a.plantT - FALL_TIME : a.plantT;
     // Outgoing shape shrinks away while the new one rises.
     if (a.prev && a.t < FADE_OUT) {
       const k = a.t / FADE_OUT;
       ctx.save();
-      ctx.globalAlpha = 1 - k;
+      ctx.globalAlpha *= (1 - k) * see;
       ctx.scale(1 - k * 0.25, 1 - k * 0.35);
       a.prev(ctx, f);
       ctx.restore();
@@ -637,7 +748,7 @@ export class PlantLayer {
     const within = p.stage < MAX_STAGE ? 0.9 + 0.1 * p.progress : 1;
     const sy = rise * within;
     const sx = (1 + (1 - Math.min(1, rise)) * 0.35) * within;
-    ctx.globalAlpha = Math.min(1, growK * 3);
+    ctx.globalAlpha *= Math.min(1, growK * 3) * see;
     // Wilted plants droop and fade; frozen sprouts turn pale (where the browser supports filters).
     const droop = 1 - 0.08 * a.wiltK;
     // A springy squash-and-stretch after a touch or a drink.
@@ -680,8 +791,10 @@ export class PlantLayer {
     a.needK += ((want ? 1 : 0) - a.needK) * (1 - Math.exp(-dt * 4));
     if (a.needK > 0.03 && a.need) {
       // From afar, a wish is just a small coloured dot; close up, the full bubble.
-      if (this.zoom < 1.2) this.drawNeedDot(ctx, p, c.x, c.y, a.needK, a.need);
-      else this.drawNeed(ctx, p, c.x, c.y, time, motion, a.needK, a.need);
+      const need = a.need;
+      const k = a.needK;
+      if (this.zoom < 1.2) this.late.push(() => this.drawNeedDot(ctx, p, c.x, c.y, k, need));
+      else this.late.push(() => this.drawNeed(ctx, p, c.x, c.y, time, motion, k, need));
     }
     // Happy houses let a heart float up now and then.
     if (house?.happy && motion > 0) {
@@ -697,13 +810,29 @@ export class PlantLayer {
       for (let i = 0; i <= 4; i++) {
         if (i === 0 && j === 0) continue;
         if (Math.abs(i - j) > 2) continue;
-        const t = tileAt(island, p.gx + i, p.gy + j);
+        const [nx, ny] = viewNeighbour(p.gx, p.gy, i, j);
+        const t = tileAt(island, nx, ny);
         if (!t || t.level <= lvl || isWater(t.kind)) continue;
-        drawTile(ctx, island, p.gx + i, p.gy + j);
+        drawTile(ctx, island, nx, ny);
       }
   }
 
   /** A dug-up plant sinks and fades; a small mound of fresh earth lingers. */
+  /** The view turned: pixel positions kept from before are dropped and found again. */
+  relayout() {
+    this.bubbles.clear();
+    this.lostBubbles = [];
+    this.ghosts = [];
+    this.sprites.clear();
+  }
+
+  /** True when something tall drawn after depth d covers this point. */
+  hidden(x: number, y: number, d: number) {
+    for (const c of this.covers)
+      if (c.d > d + 0.5 && Math.abs(c.x - x) < c.half && y > c.top && y < c.base) return true;
+    return false;
+  }
+
   private drawGhost(ctx: CanvasRenderingContext2D, g: Ghost, c: { x: number; y: number }) {
     ctx.save();
     ctx.translate(c.x, c.y);

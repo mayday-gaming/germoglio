@@ -2,7 +2,7 @@ import { hash2 } from '../core/rng';
 import { MAX_STAGE } from '../sim/data/seeds';
 import type { Plant, Sim } from '../sim/sim';
 import { isWater, tileAt } from '../world/island';
-import { isoX, isoY, LEVEL_H } from './iso';
+import { depth, isoX, isoY, LEVEL_H } from './iso';
 import type { Drawable } from './life';
 
 /**
@@ -132,7 +132,9 @@ export class Fauna {
         !moving && night < 0.6 ? Math.max(0, Math.sin((time * 0.8 + s.phase) * motion)) : 0;
       const asleep = night > 0.6;
       out.push({
-        d: s.x + s.y + 0.35,
+        d: depth(s.x, s.y) + 0.35,
+        x,
+        y: y - 4,
         draw: (ctx) => {
           ctx.fillStyle = 'rgba(30,40,30,0.2)';
           ctx.beginPath();
@@ -197,7 +199,7 @@ export class Fauna {
         const baby = i === 1;
         const r = baby ? 0.65 : 1;
         out.push({
-          d: gx + gy + 0.2,
+          d: depth(gx, gy) + 0.2,
           draw: (ctx) => {
             ctx.strokeStyle = 'rgba(255,255,255,0.45)';
             ctx.lineWidth = 0.6;
@@ -243,7 +245,7 @@ export class Fauna {
           const x = isoX(u, v);
           const y = isoY(u, v) - z;
           out.push({
-            d: u + v + 0.6,
+            d: depth(u, v) + 0.6,
             draw: (ctx) => {
               ctx.fillStyle = 'rgba(255,255,255,0.7)';
               const flap = Math.sin(time * 60 + b) > 0 ? 1.2 : 0.7;

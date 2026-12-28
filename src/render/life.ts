@@ -2,7 +2,7 @@ import { hash2 } from '../core/rng';
 import { MAX_STAGE } from '../sim/data/seeds';
 import type { Sim } from '../sim/sim';
 import { isWater, tileAt } from '../world/island';
-import { isoX, isoY, LEVEL_H } from './iso';
+import { depth, isoX, isoY, LEVEL_H } from './iso';
 import type { Light } from './plants';
 
 /**
@@ -30,6 +30,9 @@ interface Person {
 export interface Drawable {
   d: number;
   draw: (ctx: CanvasRenderingContext2D) => void;
+  /** World position of a small creature: when hidden behind something tall, it shows through. */
+  x?: number;
+  y?: number;
 }
 
 const SPEED = 0.55; // tiles per second
@@ -173,7 +176,9 @@ export class Inhabitants {
       if (carry) lights.push({ x: x + 3, y: y - 7, r: 22, hue: 42, a: 0.6 });
       const wish = wishHomes.has(p.home);
       out.push({
-        d: fx + fy + 0.3,
+        d: depth(fx, fy) + 0.3,
+        x,
+        y: y - 5,
         draw: (ctx) => {
           ctx.fillStyle = 'rgba(30,40,30,0.22)';
           ctx.beginPath();

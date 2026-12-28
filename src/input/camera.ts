@@ -28,6 +28,15 @@ export class Camera {
   glideTo(x: number, y: number) {
     this.glide = { x, y };
   }
+  /** Jump to a point and stop drifting (after the view turns). */
+  jumpTo(x: number, y: number) {
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.glide = null;
+    this.anchor = null;
+  }
   /** Seconds since zoom last changed meaningfully (used to re-rasterise sharp tiles). */
   zoomStill = 0;
 

@@ -125,6 +125,10 @@ const hud = createHud(document.getElementById('hud')!, {
     renderer.glideTo(w.gx, w.gy);
     hud.toast(`«${wishLine(w.wish, w.line)}»`);
   },
+  onPlan: (on) => {
+    renderer.plan = on;
+  },
+  onRotate: (dir) => renderer.rotate(dir),
   onPhotoMode: (on) => {
     renderer.photo = on;
     if (on) hud.hideInspect();
@@ -605,6 +609,10 @@ attachInput(canvas, renderer.camera, {
     else if (k >= '1' && k <= '9') hud.selectTool(Number(k) - 1);
     else if (k === 'q') hud.selectTool('water');
     else if (k === 'e') hud.selectTool('dig');
+    else if (k === 'v') {
+      renderer.plan = !renderer.plan;
+      hud.setPlan(renderer.plan);
+    } else if (k === 'r') renderer.rotate(1);
     else if (k === 'escape') {
       hud.selectTool('none');
       hud.hideInspect();

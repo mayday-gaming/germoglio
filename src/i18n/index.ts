@@ -16,6 +16,8 @@ const it = {
   reward: (list: string) => `Ricompensa: ${list}`,
   journeyEnd: 'Hai percorso tutto il Cammino. L’isola è tua: continua a farla crescere come vuoi.',
   stageDone: 'Tappa completata!',
+  rotate: 'Ruota la vista (tieni premuto per l’altro verso)',
+  planView: 'Vista pianta',
   newSeed: (name: string) => `Nuovo seme: ${name}`,
   act: (n: number) => `Atto ${['I', 'II', 'III', 'IV'][n - 1]}`,
   nextStage: (name: string) => `Prossima tappa: ${name}`,
@@ -241,6 +243,8 @@ const en: Strings = {
   journeyEnd:
     'You have walked the whole Journey. The island is yours: keep growing it as you like.',
   stageDone: 'Stage complete!',
+  rotate: 'Rotate the view (hold for the other way)',
+  planView: 'Plan view',
   newSeed: (name: string) => `New seed: ${name}`,
   act: (n: number) => `Act ${['I', 'II', 'III', 'IV'][n - 1]}`,
   nextStage: (name: string) => `Next stage: ${name}`,

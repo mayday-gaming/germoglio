@@ -8,7 +8,7 @@ import { isWater, tileAt } from '../world/island';
 import { CHUNK, chunkKey, HOME, type World } from '../world/world';
 import { ChunkLayer } from './chunks';
 import { windAt } from './fx';
-import { isoX, isoY, LEVEL_H, TILE_H, TILE_W, toGrid } from './iso';
+import { depth, isoX, isoY, LEVEL_H, setRotation, rotation, TILE_H, TILE_W, toGrid } from './iso';
 import { SEA_BOTTOM, SEA_TOP } from './palette';
 import { Atmosphere, type AtmosState } from './atmosphere';
 import { HappeningLayer } from './happenings';
@@ -90,7 +90,12 @@ export class Renderer {
     preview: null as SeedKind | null,
     previewK: 0,
     paint: 0,
+    /** Depth (gx + gy) of the target tile, to know what stands in front of it. */
+    d: 0,
   };
+  /** Plan view: lowers everything to footprints with icons. */
+  plan = false;
+  private flat = 0;
   private painting = false;
   private ripples: Ripple[] = [];
   /** 0 → 1: moisture overlay visibility (shown while the watering can is in hand). */
@@ -106,6 +111,39 @@ export class Renderer {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     this.camera = new Camera(window.innerWidth, window.innerHeight);
     this.resize();
+  }
+
+  /** A quarter turn in progress: 0 → 1, the view swaps at the middle. */
+  private turn = { t: 1, dir: 1 as 1 | -1, swapped: true };
+
+  /** Turns the view a quarter: 1 clockwise, -1 the other way. */
+  rotate(dir: 1 | -1) {
+    if (this.turn.t < 1 || !this.sim) return;
+    this.turn = { t: 0, dir, swapped: this.motion < 0.5 };
+    if (this.motion < 0.5) this.applyTurn(dir);
+  }
+
+  private applyTurn(dir: 1 | -1) {
+    const cam = this.camera;
+    // Keep looking at the same spot of the world: the tile in the middle of the screen.
+    const mid = this.pick(cam.viewW / 2, cam.viewH / 2);
+    const g =
+      mid ??
+      (() => {
+        const r = toGrid(cam.x, cam.y, 1);
+        return { gx: Math.round(r.gx), gy: Math.round(r.gy) };
+      })();
+    const t = tileAt(this.island, g.gx, g.gy);
+    const lv = t ? surfaceLevel(t.level, isWater(t.kind)) : 1;
+    setRotation(rotation() + dir, this.sim.size);
+    cam.jumpTo(isoX(g.gx, g.gy), isoY(g.gx, g.gy, lv));
+    this.chunks.rebuild();
+    this.fireflies = this.chunks.fireflies();
+    this.isles.reset();
+    this.plants.relayout();
+    this.ripples = [];
+    this.hl.alpha = 0;
+    this.hl.targetAlpha = 0;
   }
 
   /** Highest device-pixel ratio used: lower is lighter on slow phones. */
@@ -138,6 +176,7 @@ export class Renderer {
     const apply = () => {
       this.island = island;
       this.sim = sim;
+      setRotation(rotation(), sim.size);
       this.chunks.reset(island);
       this.chunks.sync(false);
       this.fireflies = this.chunks.fireflies();
@@ -209,8 +248,8 @@ export class Renderer {
       if (!t || t.kind === 'deep') continue;
       const tl = surfaceLevel(t.level, isWater(t.kind));
       if (Math.abs(tl - lv) > 0.01) continue;
-      if (gx + gy > bestDepth) {
-        bestDepth = gx + gy;
+      if (depth(gx, gy) > bestDepth) {
+        bestDepth = depth(gx, gy);
         best = { gx, gy };
       }
     }
@@ -273,6 +312,7 @@ export class Renderer {
     }
     this.hl.tx = c.x;
     this.hl.ty = c.y;
+    this.hl.d = depth(p.gx, p.gy);
     this.hl.targetAlpha = 1;
     this.hl.badTarget = tone === 'bad' ? 1 : 0;
   }
@@ -382,9 +422,23 @@ export class Renderer {
     ctx.fillStyle = sea;
     ctx.fillRect(0, 0, W, H);
 
+    // A quarter turn: the world narrows, swaps orientation at the middle, widens again.
+    let turnX = 1;
+    let turnA = 1;
+    if (this.turn.t < 1) {
+      this.turn.t = Math.min(1, this.turn.t + dt / 0.55);
+      if (!this.turn.swapped && this.turn.t >= 0.5) {
+        this.turn.swapped = true;
+        this.applyTurn(this.turn.dir);
+      }
+      const s = Math.sin(Math.PI * this.turn.t);
+      turnX = 1 - 0.55 * s;
+      turnA = 1 - 0.35 * s;
+    }
+
     // World space.
     const z = cam.zoom * this.dpr;
-    ctx.setTransform(z, 0, 0, z, W / 2 - cam.x * z, H / 2 - cam.y * z);
+    ctx.setTransform(z * turnX, 0, 0, z, W / 2 - cam.x * z * turnX, H / 2 - cam.y * z);
     const view = {
       minX: cam.x - cam.viewW / 2 / cam.zoom - 20,
       maxX: cam.x + cam.viewW / 2 / cam.zoom + 20,
@@ -392,7 +446,8 @@ export class Renderer {
       maxY: cam.y + cam.viewH / 2 / cam.zoom + 30,
     };
 
-    const appear = this.fadingOut ? 1 - easeInOutSine(this.fadeOut) : easeOutCubic(this.reveal);
+    const appear =
+      (this.fadingOut ? 1 - easeInOutSine(this.fadeOut) : easeOutCubic(this.reveal)) * turnA;
     const rise = (1 - appear) * 18;
     const m = this.motion;
 
@@ -425,7 +480,15 @@ export class Renderer {
     people.push(...wonderDrawables(this.sim, time, atmos.night, m));
     people.push(...this.boats.drawables(this.sim, dt, time, m, atmos.night));
     this.plants.zoom = cam.zoom;
+    this.flat += ((this.plan ? 1 : 0) - this.flat) * damp(7, dt);
+    if (this.flat < 0.002) this.flat = 0;
+    if (this.flat > 0.998) this.flat = 1;
+    this.plants.flat = this.flat;
+    const hl = this.hl;
+    this.plants.focus = hl.alpha > 0.05 ? [{ x: hl.x, y: hl.y, d: hl.d }] : [];
     this.plants.draw(ctx, this.sim, dt, time, view, m, atmos, people);
+    // The tile under the finger stays visible even behind something tall.
+    if (hl.alpha > 0.05 && this.plants.hidden(hl.x, hl.y - 2, hl.d)) this.drawTileMark(ctx, true);
     for (const h of this.plants.hearts.splice(0))
       this.particles.burst({
         x: h.x,
@@ -676,6 +739,25 @@ export class Renderer {
     hl.previewK += ((hl.preview ? 1 : 0) - hl.previewK) * damp(10, dt);
     if (hl.alpha < 0.01) return;
 
+    this.drawTileMark(ctx, false);
+    // Ghost sprout: what will grow here, breathing gently.
+    if (hl.preview && hl.previewK > 0.02) {
+      ctx.save();
+      ctx.translate(hl.x, hl.y - 2 - Math.sin(this.time * 2.4) * 1.5 * this.motion);
+      ctx.globalAlpha = 0.5 * hl.previewK * hl.alpha;
+      const s = 0.85 + 0.15 * hl.previewK;
+      ctx.scale(s, s);
+      FORMS[hl.preview][0]!(ctx, {
+        ...this.plants.f,
+        sway: Math.sin(this.time * 1.6) * this.motion,
+      });
+      ctx.restore();
+    }
+  }
+
+  /** The diamond on the chosen tile; on top of everything, a column of light marks it. */
+  private drawTileMark(ctx: CanvasRenderingContext2D, onTop: boolean) {
+    const hl = this.hl;
     const hw = TILE_W / 2;
     const hh = TILE_H / 2;
     const pulse =
@@ -697,22 +779,19 @@ export class Renderer {
     ctx.lineTo(0, hh);
     ctx.lineTo(-hw, 0);
     ctx.closePath();
-    ctx.fill();
+    if (!onTop) ctx.fill();
+    if (onTop) ctx.setLineDash([5, 4]);
     ctx.stroke();
-    ctx.restore();
-    // Ghost sprout: what will grow here, breathing gently.
-    if (hl.preview && hl.previewK > 0.02) {
-      ctx.save();
-      ctx.translate(hl.x, hl.y - 2 - Math.sin(this.time * 2.4) * 1.5 * this.motion);
-      ctx.globalAlpha = 0.5 * hl.previewK * hl.alpha;
-      const s = 0.85 + 0.15 * hl.previewK;
-      ctx.scale(s, s);
-      FORMS[hl.preview][0]!(ctx, {
-        ...this.plants.f,
-        sway: Math.sin(this.time * 1.6) * this.motion,
-      });
-      ctx.restore();
+    ctx.setLineDash([]);
+    if (onTop) {
+      // A soft column rising from the hidden tile.
+      const beam = ctx.createLinearGradient(0, 0, 0, -70);
+      beam.addColorStop(0, `rgba(${r},${g},${bl},${(0.35 * hl.alpha).toFixed(3)})`);
+      beam.addColorStop(1, `rgba(${r},${g},${bl},0)`);
+      ctx.fillStyle = beam;
+      ctx.fillRect(-hw * 0.35, -70, hw * 0.7, 70);
     }
+    ctx.restore();
   }
 
   /** Sea spray on the shore during a storm surge. */

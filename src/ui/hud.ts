@@ -7,7 +7,7 @@ import type { DiaryEntry, Wish } from '../sim/events/director';
 import { EVENT_KINDS } from '../sim/events/data';
 import { eventTitle, seedName, wishLine } from '../i18n/content';
 import { dataUrlToBlob, offerFile } from './files';
-import { CLOCK, FLAG, HERB, MENU, RESTART, SHOVEL, STAR } from './icons';
+import { CLOCK, FLAG, HERB, MENU, PLAN, RESTART, ROTATE, SHOVEL, STAR } from './icons';
 import { NEED_LEGEND } from './legend';
 import { INTRO_SCENES } from './intro';
 import { BOOK, CAMERA, CLOSE, SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN, WISH } from './icons';
@@ -90,6 +90,7 @@ export interface GuideView {
 }
 
 export interface Hud {
+  setPlan: (on: boolean) => void;
   setGuide: (v: GuideView) => void;
   setLandChip: (label: string | null) => void;
   setJourney: (v: { step: number; name: string; next: string; dots: boolean[] } | null) => void;
@@ -165,6 +166,8 @@ interface HudOptions {
   onAudioChange: (s: Partial<AudioSettings>) => void;
   onWish: (wish: Wish) => void;
   onPhotoMode: (on: boolean) => void;
+  onPlan: (on: boolean) => void;
+  onRotate: (dir: 1 | -1) => void;
   onShoot: () => void;
   onReroll: (id: number) => void;
   /** The herbarium is about to open: refresh its pages. */
@@ -276,6 +279,10 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <div class="i-buttons"><button class="pill i-skip">${t.skip}</button><button class="pill i-next">${t.next}</button></div>
     </div>
     <div class="flash"></div>
+    <div class="view-btns">
+      <button class="icon-btn view-rotate" aria-label="${t.rotate}" title="${t.rotate}">${ROTATE}</button>
+      <button class="icon-btn view-plan" aria-label="${t.planView}" title="${t.planView}" aria-pressed="false">${PLAN}</button>
+    </div>
     <div class="sound">
       <button class="icon-btn open-quests" aria-label="${t.quests}" title="${t.quests}">${FLAG}<span class="lvl"></span></button>
       <button class="icon-btn open-diary" aria-label="${t.diary}" title="${t.diary}">${BOOK}</button>
@@ -998,6 +1005,40 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   $('.open-herb').addEventListener('click', () => openHerb(!herbSheet.classList.contains('open')));
   $('.close-herb').addEventListener('click', () => openHerb(false));
 
+  // View: plan view toggles; rotate turns a quarter (long press turns the other way).
+  const planBtn = $('.view-plan');
+  let planOn = false;
+  const setPlan = (on: boolean) => {
+    planOn = on;
+    planBtn.classList.toggle('on', on);
+    planBtn.setAttribute('aria-pressed', String(on));
+  };
+  planBtn.addEventListener('click', () => {
+    setPlan(!planOn);
+    opts.onPlan(planOn);
+  });
+  const rotBtn = $('.view-rotate');
+  let rotHold = 0;
+  let rotLong = false;
+  rotBtn.addEventListener('pointerdown', () => {
+    rotLong = false;
+    rotHold = window.setTimeout(() => {
+      rotLong = true;
+      opts.onRotate(-1);
+      rotBtn.classList.add('spin-back');
+      setTimeout(() => rotBtn.classList.remove('spin-back'), 500);
+    }, 450);
+  });
+  const rotEnd = () => clearTimeout(rotHold);
+  rotBtn.addEventListener('pointerup', rotEnd);
+  rotBtn.addEventListener('pointerleave', rotEnd);
+  rotBtn.addEventListener('click', () => {
+    if (rotLong) return;
+    opts.onRotate(1);
+    rotBtn.classList.add('spin');
+    setTimeout(() => rotBtn.classList.remove('spin'), 500);
+  });
+
   $('.open-photo').addEventListener('click', () => {
     volPanel.classList.remove('open');
     volBtn.setAttribute('aria-expanded', 'false');
@@ -1160,6 +1201,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   };
 
   return {
+    setPlan,
     setSeed(c) {
       code.classList.add('swap');
       setTimeout(

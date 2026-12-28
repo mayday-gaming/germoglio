@@ -1,6 +1,6 @@
 import { mulberry32, seedFromString } from '../core/rng';
 import { isWater, tileAt, type Island } from '../world/island';
-import { isoX, isoY, TILE_H, TILE_W } from './iso';
+import { isoX, isoY, TILE_H, TILE_W, viewNeighbour } from './iso';
 import type { Season } from '../sim/clock';
 import { BLADE, hsl } from './palette';
 import { surfaceLevel } from './terrain';
@@ -86,6 +86,10 @@ export class LivingWorld {
         const lvl = surfaceLevel(t.level, water);
         const cx = isoX(gx, gy);
         const cy = isoY(gx, gy, lvl);
+        const near = (dx: number, dy: number) => {
+          const [x, y] = viewNeighbour(gx, gy, dx, dy);
+          return tileAt(island, x, y);
+        };
         // Random point inside the inner part of the diamond.
         const inner = () => {
           const u = rnd() - 0.5;
@@ -105,8 +109,8 @@ export class LivingWorld {
           }
           if (t.kind === 'water') {
             // Foam only on the back edges, where land meets water visibly.
-            const backX = tileAt(island, gx - 1, gy);
-            const backY = tileAt(island, gx, gy - 1);
+            const backX = near(-1, 0);
+            const backY = near(0, -1);
             if (backX && !isWater(backX.kind))
               this.foam.push({
                 x1: cx - hw,
@@ -132,8 +136,8 @@ export class LivingWorld {
         }
 
         // Grass only where nothing taller in front would cover it.
-        const fl = tileAt(island, gx, gy + 1);
-        const fr = tileAt(island, gx + 1, gy);
+        const fl = near(0, 1);
+        const fr = near(1, 0);
         const occluded = (fl && fl.level > t.level) || (fr && fr.level > t.level);
         if (occluded) continue;
         if ((t.kind === 'grass' || t.kind === 'meadow') && rnd() < 0.42) {
@@ -178,11 +182,17 @@ export class LivingWorld {
     this.flowers.sort((a, b) => a.y - b.y);
     this.birches.sort((a, b) => a.y - b.y);
 
+    const cs = [
+      [x0, y0],
+      [x1 - 1, y0],
+      [x0, y1 - 1],
+      [x1 - 1, y1 - 1],
+    ] as const;
     this.span = {
-      minX: isoX(x0, y1 - 1) - 300,
-      maxX: isoX(x1 - 1, y0) + 300,
-      minY: isoY(x0, y0, island.maxLevel) - 300,
-      maxY: isoY(x1 - 1, y1 - 1) + 300,
+      minX: Math.min(...cs.map(([x, y]) => isoX(x, y))) - 300,
+      maxX: Math.max(...cs.map(([x, y]) => isoX(x, y))) + 300,
+      minY: Math.min(...cs.map(([x, y]) => isoY(x, y, island.maxLevel))) - 300,
+      maxY: Math.max(...cs.map(([x, y]) => isoY(x, y))) + 300,
     };
     for (let i = 0; i < 6; i++)
       this.clouds.push({

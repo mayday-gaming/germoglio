@@ -1,7 +1,7 @@
 import type { Plant, Sim } from '../sim/sim';
 import type { Wonder } from '../sim/wonders';
 import { tileAt } from '../world/island';
-import { isoX, isoY, LEVEL_H, TILE_H, TILE_W } from './iso';
+import { depth, isoX, isoY, LEVEL_H, TILE_H, TILE_W } from './iso';
 import type { Drawable } from './life';
 import { heightOf } from './specials';
 
@@ -99,7 +99,7 @@ export function wonderDrawables(sim: Sim, time: number, night: number, motion: n
   for (const w of sim.wonders.list) {
     const c = centre(sim, w);
     const born = Math.min(1, (sim.tick - w.since) / 40);
-    const d = w.cx + w.cy;
+    const d = depth(w.cx, w.cy);
     switch (w.id) {
       case 'crystal': {
         out.push({
@@ -195,7 +195,7 @@ export function wonderDrawables(sim: Sim, time: number, night: number, motion: n
           const gx = k % sim.size;
           const gy = Math.floor(k / sim.size);
           out.push({
-            d: gx + gy + 0.4,
+            d: depth(gx, gy) + 0.4,
             draw: (ctx) => {
               const top = p.y - p.h;
               ctx.strokeStyle = 'hsl(26,30%,34%)';

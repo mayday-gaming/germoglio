@@ -2,7 +2,7 @@ import { TICKS_PER_SECOND } from '../sim/clock';
 import { SAIL_TIME, type Visit } from '../sim/harbor';
 import type { Sim } from '../sim/sim';
 import { damp } from '../core/loop';
-import { isoX, isoY } from './iso';
+import { depth, isoX, isoY } from './iso';
 import type { Drawable } from './life';
 
 /** Sail colours of the six boats that visit. */
@@ -65,7 +65,7 @@ export class Boats {
     const waiting = !leaving && sim.tick - v.arrive > SAIL_TIME * TICKS_PER_SECOND && !v.traded;
     return [
       {
-        d: this.x + this.y + 0.3,
+        d: depth(this.x, this.y) + 0.3,
         draw: (ctx) => {
           ctx.save();
           ctx.translate(x, y + bob);

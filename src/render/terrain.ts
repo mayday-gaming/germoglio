@@ -1,5 +1,15 @@
 import { isWater, tileAt, type Island } from '../world/island';
-import { isoX, isoY, LEVEL_H, TILE_H, TILE_W, WATER_DROP } from './iso';
+import {
+  fromView,
+  isoX,
+  isoY,
+  LEVEL_H,
+  TILE_H,
+  TILE_W,
+  toView,
+  viewNeighbour,
+  WATER_DROP,
+} from './iso';
 import type { Season } from '../sim/clock';
 import { hsl, terrainColour } from './palette';
 
@@ -16,11 +26,32 @@ export interface TerrainBounds {
 
 export function terrainBounds(island: Island): TerrainBounds {
   const n = island.size;
-  const minX = isoX(0, n - 1) - TILE_W / 2;
-  const maxX = isoX(n - 1, 0) + TILE_W / 2;
-  const minY = isoY(0, 0, island.maxLevel) - TILE_H;
-  const maxY = isoY(n - 1, n - 1) + TILE_H + LEVEL_H * 2;
-  return { minX, minY, width: maxX - minX, height: maxY - minY };
+  return rangeBounds(island, { x0: 0, y0: 0, x1: n, y1: n });
+}
+
+/** Tile one view step away from (gx, gy). */
+const near = (island: Island, gx: number, gy: number, dvx: number, dvy: number) => {
+  const [x, y] = viewNeighbour(gx, gy, dvx, dvy);
+  return tileAt(island, x, y);
+};
+
+/** The range's tiles in painter's order (back to front, as the view stands). */
+function* painterOrder(r: { x0: number; y0: number; x1: number; y1: number }) {
+  const corners = [
+    toView(r.x0, r.y0),
+    toView(r.x1 - 1, r.y0),
+    toView(r.x0, r.y1 - 1),
+    toView(r.x1 - 1, r.y1 - 1),
+  ];
+  const vx0 = Math.min(...corners.map((c) => c[0]));
+  const vy0 = Math.min(...corners.map((c) => c[1]));
+  const w = Math.max(...corners.map((c) => c[0])) - vx0 + 1;
+  const h = Math.max(...corners.map((c) => c[1])) - vy0 + 1;
+  for (let s = 0; s <= w + h - 2; s++)
+    for (let lx = Math.max(0, s - h + 1); lx <= Math.min(w - 1, s); lx++) {
+      const [gx, gy] = fromView(vx0 + lx, vy0 + s - lx);
+      yield [Math.round(gx), Math.round(gy)] as const;
+    }
 }
 
 /** Surface height in world pixels for a tile (water sits a bit lower). */
@@ -47,11 +78,9 @@ export function renderTerrain(
   ctx.lineJoin = 'round';
 
   const n = island.size;
-  // Painter's order: back (small gx+gy) to front.
-  for (let s = 0; s <= 2 * (n - 1); s++) {
-    for (let gx = Math.max(0, s - n + 1); gx <= Math.min(n - 1, s); gx++)
-      drawTile(ctx, island, gx, s - gx);
-  }
+  // Painter's order: back to front.
+  for (const [gx, gy] of painterOrder({ x0: 0, y0: 0, x1: n, y1: n }))
+    drawTile(ctx, island, gx, gy);
   currentSeason = previous;
   return canvas;
 }
@@ -65,8 +94,8 @@ export function drawTile(ctx: CanvasRenderingContext2D, island: Island, gx: numb
   const [h, sat, l0] = terrainColour(tile.kind, currentSeason);
 
   // Light comes from the top-left: slopes facing it get brighter.
-  const back = tileAt(island, gx - 1, gy);
-  const backY = tileAt(island, gx, gy - 1);
+  const back = near(island, gx, gy, -1, 0);
+  const backY = near(island, gx, gy, 0, -1);
   let light = tile.tint * 2.2;
   if (!water) {
     if (back && back.level < tile.level) light += 3;
@@ -81,8 +110,8 @@ export function drawTile(ctx: CanvasRenderingContext2D, island: Island, gx: numb
   const hh = TILE_H / 2;
 
   // Side faces: down to the front neighbours' height (or sea level).
-  const frontL = tileAt(island, gx, gy + 1);
-  const frontR = tileAt(island, gx + 1, gy);
+  const frontL = near(island, gx, gy, 0, 1);
+  const frontR = near(island, gx, gy, 1, 0);
   const baseOf = (t: typeof frontL) =>
     t ? surfaceLevel(t.level, isWater(t.kind)) : -WATER_DROP / LEVEL_H;
   const dropL = (lvl - baseOf(frontL)) * LEVEL_H;
@@ -135,10 +164,16 @@ export function rangeBounds(
   island: Island,
   r: { x0: number; y0: number; x1: number; y1: number },
 ): TerrainBounds {
-  const minX = isoX(r.x0, r.y1 - 1) - TILE_W / 2;
-  const maxX = isoX(r.x1 - 1, r.y0) + TILE_W / 2;
-  const minY = isoY(r.x0, r.y0, island.maxLevel) - TILE_H;
-  const maxY = isoY(r.x1 - 1, r.y1 - 1) + TILE_H + LEVEL_H * 2;
+  const cs = [
+    [r.x0, r.y0],
+    [r.x1 - 1, r.y0],
+    [r.x0, r.y1 - 1],
+    [r.x1 - 1, r.y1 - 1],
+  ] as const;
+  const minX = Math.min(...cs.map(([x, y]) => isoX(x, y))) - TILE_W / 2;
+  const maxX = Math.max(...cs.map(([x, y]) => isoX(x, y))) + TILE_W / 2;
+  const minY = Math.min(...cs.map(([x, y]) => isoY(x, y, island.maxLevel))) - TILE_H;
+  const maxY = Math.max(...cs.map(([x, y]) => isoY(x, y))) + TILE_H + LEVEL_H * 2;
   return { minX, minY, width: maxX - minX, height: maxY - minY };
 }
 
@@ -158,14 +193,10 @@ export function renderRange(
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(scale, 0, 0, scale, -b.minX * scale, -b.minY * scale);
   ctx.lineJoin = 'round';
-  const w = r.x1 - r.x0;
-  const h = r.y1 - r.y0;
-  for (let s = 0; s <= w + h - 2; s++)
-    for (let lx = Math.max(0, s - h + 1); lx <= Math.min(w - 1, s); lx++) {
-      const ly = s - lx;
-      if (tileAt(island, r.x0 + lx, r.y0 + ly)!.kind === 'deep') continue;
-      drawTile(ctx, island, r.x0 + lx, r.y0 + ly);
-    }
+  for (const [gx, gy] of painterOrder(r)) {
+    if (tileAt(island, gx, gy)!.kind === 'deep') continue;
+    drawTile(ctx, island, gx, gy);
+  }
   currentSeason = previous;
   return canvas;
 }

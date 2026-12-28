@@ -4,7 +4,7 @@ import { BIOMES } from '../world/biomes';
 import { isWater } from '../world/island';
 import { CHUNK, chunkKey, chunkRange, chunkXY, frontier, type World } from '../world/world';
 import { LivingWorld } from './fx';
-import { isoX, isoY, TILE_H, TILE_W } from './iso';
+import { depth, isoX, isoY, TILE_H, TILE_W } from './iso';
 import { rangeBounds, renderRange, type TerrainBounds } from './terrain';
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -82,6 +82,12 @@ export class ChunkLayer {
     };
   }
 
+  /** The view turned: rebuild every chunk's picture and details in the new orientation. */
+  rebuild() {
+    for (const key of [...this.views.keys()]) this.views.set(key, this.make(key, 1));
+    this.clearing.clear();
+  }
+
   /** Make sure every revealed chunk has a view; new ones start hidden if `animate`. */
   sync(animate: boolean) {
     for (const key of this.world.revealed.keys())
@@ -145,7 +151,10 @@ export class ChunkLayer {
     return [...this.views.values()].sort((a, b) => {
       const [ax, ay] = chunkXY(a.key);
       const [bx, by] = chunkXY(b.key);
-      return ax + ay - (bx + by) || ax - bx;
+      const m = CHUNK / 2;
+      return (
+        depth(ax * CHUNK + m, ay * CHUNK + m) - depth(bx * CHUNK + m, by * CHUNK + m) || ax - bx
+      );
     });
   }
 
