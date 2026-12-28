@@ -75,6 +75,7 @@ const applyMotion = () => {
 };
 applyMotion();
 renderer.setQuality(settings.quality);
+document.body.classList.toggle('lite', settings.quality === 'light');
 renderer.showFps = params.has('debug');
 /** Debug only: `?speed=10` makes everything grow ten times faster. */
 const speed = Math.max(0.1, Math.min(50, Number(params.get('speed')) || 1));
@@ -105,7 +106,10 @@ const hud = createHud(document.getElementById('hud')!, {
       location.reload();
       return;
     }
-    if (p.quality) renderer.setQuality(p.quality);
+    if (p.quality) {
+      renderer.setQuality(p.quality);
+      document.body.classList.toggle('lite', p.quality === 'light');
+    }
     if (p.reducedMotion !== undefined) applyMotion();
     if (p.autoCollect !== undefined) sim.autoCollect = p.autoCollect;
   },

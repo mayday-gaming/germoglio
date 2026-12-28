@@ -9,7 +9,8 @@ import { CHUNK, chunkKey, HOME, type World } from '../world/world';
 import { ChunkLayer } from './chunks';
 import { windAt } from './fx';
 import { depth, isoX, isoY, LEVEL_H, setRotation, rotation, TILE_H, TILE_W, toGrid } from './iso';
-import { SEA_BOTTOM, SEA_TOP } from './palette';
+import { SEA_BOTTOM, SEA_MID, SEA_TOP } from './palette';
+import { drawSwell } from './sea';
 import { Atmosphere, type AtmosState } from './atmosphere';
 import { HappeningLayer } from './happenings';
 import { Fauna } from './fauna';
@@ -128,6 +129,11 @@ export class Renderer {
 
   /** A quarter turn in progress: 0 → 1, the view swaps at the middle. */
   private turn = { t: 1, dir: 1 as 1 | -1, swapped: true };
+
+  /** Full-screen light and the second sea layer: only where frames are to spare. */
+  private rich() {
+    return this.quality === 'high' || (this.quality === 'auto' && this.dprCap >= 1.75);
+  }
 
   /** Turns the view a quarter: 1 clockwise, -1 the other way. */
   rotate(dir: 1 | -1) {
@@ -432,10 +438,11 @@ export class Renderer {
     const W = this.canvas.width;
     const H = this.canvas.height;
 
-    // Sea background (screen space).
+    // Sea background (screen space): deeper toward the bottom, paler at the horizon.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const sea = ctx.createLinearGradient(0, 0, 0, H);
     sea.addColorStop(0, SEA_TOP);
+    sea.addColorStop(0.55, SEA_MID);
     sea.addColorStop(1, SEA_BOTTOM);
     ctx.fillStyle = sea;
     ctx.fillRect(0, 0, W, H);
@@ -471,6 +478,8 @@ export class Renderer {
 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
+    // Swell on the open sea: two layers of soft wavelets drifting at different speeds.
+    drawSwell(ctx, view, time * m, 1 - atmos.night * 0.6, this.rich() ? 2 : 1);
     this.chunks.drawTerrain(
       ctx,
       view,
@@ -510,6 +519,18 @@ export class Renderer {
     people.push(...wildlifeDrawables(this.sim, time, atmos.night, m));
     people.push(...folkDrawables(this.sim, time, m, cam.zoom, this.folkName));
     this.plants.zoom = cam.zoom;
+    // Shadows swing with the sun: long at dawn and dusk, short at noon, gone at night.
+    {
+      const tod = clock.timeOfDay;
+      const tt = Math.max(-1, Math.min(1, (tod - 0.5) / 0.28));
+      const long = 0.35 + 1.1 * Math.abs(tt) ** 1.5;
+      const swing = rotation() % 2 ? -1 : 1;
+      this.plants.sun = {
+        dx: -tt * long * 0.9 * swing,
+        dy: 0.22 + 0.1 * (1 - Math.abs(tt)),
+        a: 0.16 * (1 - atmos.night) * (1 - atmos.overcast * 0.75),
+      };
+    }
     this.flat += ((this.plan ? 1 : 0) - this.flat) * damp(7, dt);
     if (this.flat < 0.002) this.flat = 0;
     if (this.flat > 0.998) this.flat = 1;
@@ -553,7 +574,13 @@ export class Renderer {
     this.drawDistricts(ctx, dt);
     ctx.restore();
 
-    this.chunks.drawClouds(ctx, view, 1 + atmos.overcast * 2.5);
+    // Cloud shadows: soft by day, gone at night.
+    this.chunks.drawClouds(
+      ctx,
+      view,
+      (1.4 + atmos.overcast * 2.5) * (1 - atmos.night * 0.85),
+      time * m,
+    );
     const simTick = this.sim.tick;
     ctx.save();
     ctx.translate(0, rise);
@@ -617,6 +644,7 @@ export class Renderer {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.atmosphere.tint(ctx, W, H, atmos);
+    if (this.rich()) this.atmosphere.bloom(ctx, W, H, atmos, time, m);
     // A drought warms the whole picture a touch; a storm darkens it.
     const sa = this.sim.seasons.active;
     this.heat +=
@@ -663,7 +691,8 @@ export class Renderer {
       Math.max(W, H) * 0.75,
     );
     vg.addColorStop(0, 'rgba(20,40,60,0)');
-    vg.addColorStop(1, 'rgba(20,40,60,0.22)');
+    vg.addColorStop(0.7, 'rgba(20,40,60,0.08)');
+    vg.addColorStop(1, 'rgba(20,35,60,0.32)');
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, W, H);
 

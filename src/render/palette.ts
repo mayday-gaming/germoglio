@@ -6,20 +6,20 @@ type HSL = [number, number, number];
 
 /** Soft pastel palette (HSL), the spring look. Time of day is applied as a light pass on top. */
 export const TERRAIN: Record<TerrainKind, HSL> = {
-  deep: [198, 38, 64],
-  water: [190, 42, 72],
-  sand: [44, 58, 82],
-  grass: [96, 34, 66],
-  meadow: [108, 30, 58],
-  rock: [32, 12, 66],
+  deep: [198, 44, 62],
+  water: [186, 50, 70],
+  sand: [42, 62, 81],
+  grass: [94, 42, 63],
+  meadow: [108, 38, 55],
+  rock: [30, 14, 64],
   snow: [40, 30, 94],
 };
 
 /** Per-season changes to the terrain palette. */
 const SEASON_TERRAIN: Record<Season, Partial<Record<TerrainKind, HSL>>> = {
-  spring: { grass: [98, 38, 66], meadow: [110, 34, 58] },
-  summer: { grass: [78, 38, 66], meadow: [90, 32, 57], sand: [42, 62, 80] },
-  autumn: { grass: [62, 34, 64], meadow: [40, 40, 63], rock: [28, 14, 62] },
+  spring: { grass: [98, 46, 63], meadow: [112, 40, 55] },
+  summer: { grass: [80, 46, 62], meadow: [92, 40, 54], sand: [40, 66, 79] },
+  autumn: { grass: [58, 42, 60], meadow: [36, 50, 60], rock: [28, 16, 60] },
   winter: {
     grass: [190, 14, 90],
     meadow: [196, 12, 86],
@@ -48,8 +48,9 @@ export const BLADE: Record<Season, HSL> = {
   winter: [196, 10, 72],
 };
 
-export const SEA_TOP = 'hsl(196, 40%, 68%)';
-export const SEA_BOTTOM = 'hsl(204, 38%, 56%)';
+export const SEA_TOP = 'hsl(190, 46%, 72%)';
+export const SEA_MID = 'hsl(198, 48%, 60%)';
+export const SEA_BOTTOM = 'hsl(212, 46%, 46%)';
 
 export const hsl = (h: number, s: number, l: number, a = 1) =>
   `hsla(${h.toFixed(1)}, ${s.toFixed(1)}%, ${Math.max(0, Math.min(100, l)).toFixed(1)}%, ${a})`;

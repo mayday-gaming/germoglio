@@ -286,7 +286,12 @@ export class LivingWorld {
     for (const b of this.blades) {
       if (occupied(b.tile)) continue;
       if (b.x < view.minX || b.x > view.maxX || b.y < view.minY || b.y > view.maxY) continue;
-      const sway = Math.sin(time * 1.7 + b.x * 0.021 + b.y * 0.013 + b.phase) * strength + b.lean;
+      // A gust rolls across the meadow as a slow travelling wave.
+      const wave = Math.max(0, Math.sin(time * 0.9 - (b.x + b.y * 1.6) * 0.012)) ** 3;
+      const sway =
+        Math.sin(time * 1.7 + b.x * 0.021 + b.y * 0.013 + b.phase) * strength +
+        b.lean +
+        wave * 0.9 * motion;
       ctx.moveTo(b.x, b.y);
       ctx.quadraticCurveTo(b.x + sway * b.h * 0.3, b.y - b.h * 0.6, b.x + sway * b.h, b.y - b.h);
     }
@@ -378,10 +383,13 @@ export class LivingWorld {
   }
 
   /** Slow cloud shadows gliding over everything. */
-  drawClouds(ctx: CanvasRenderingContext2D, density = 1) {
+  drawClouds(ctx: CanvasRenderingContext2D, density = 1, time = 0) {
+    const w = this.span.maxX - this.span.minX;
     for (const c of this.clouds) {
       ctx.save();
-      ctx.translate(c.x, c.y);
+      // Cloud shadows drift slowly across the land with the breeze.
+      const x = this.span.minX + ((((c.x - this.span.minX + time * 7) % w) + w) % w);
+      ctx.translate(x, c.y + Math.sin(time * 0.05 + c.r) * 20);
       ctx.scale(1, c.stretch);
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, c.r);
       g.addColorStop(0, `rgba(40,60,80,${(0.1 * density).toFixed(3)})`);

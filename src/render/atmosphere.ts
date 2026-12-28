@@ -104,19 +104,91 @@ export class Atmosphere {
   /** Multiply pass over the whole screen: night blue, golden hours, grey skies. */
   tint(ctx: CanvasRenderingContext2D, W: number, H: number, a: AtmosState) {
     const mix = (c: number[], k: number) => c.map((v) => 255 - (255 - v) * k);
-    const layers = [
-      mix([78, 98, 168], a.night * 0.62),
-      mix([255, 196, 150], a.golden * 0.4),
-      mix([176, 186, 198], a.overcast * 0.45),
-    ];
-    const col = [0, 1, 2].map((i) =>
-      Math.round(layers.reduce((acc, l) => (acc * l[i]!) / 255, 255)),
-    );
-    if (col.every((v) => v >= 254)) return;
+    // The colour of the hour, stronger toward the sky (top) than the near shore (bottom).
+    const at = (k: number, warm: number[], cool: number[]) => {
+      const layers = [
+        mix(cool, a.night * 0.62 * k),
+        mix(warm, a.golden * 0.45 * k),
+        mix([176, 186, 198], a.overcast * 0.45),
+      ];
+      return [0, 1, 2].map((i) => Math.round(layers.reduce((acc, l) => (acc * l[i]!) / 255, 255)));
+    };
+    const top = at(1.2, [255, 165, 130], [44, 62, 150]);
+    const bottom = at(0.95, [240, 175, 195], [70, 84, 165]);
+    if (top.every((v) => v >= 254) && bottom.every((v) => v >= 254)) return;
     ctx.save();
     ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, `rgb(${top.join(',')})`);
+    g.addColorStop(1, `rgb(${bottom.join(',')})`);
+    ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  /**
+   * Light itself: a soft sun bloom by day, a low golden glow with long rays
+   * at dawn and dusk, a cool moon sheen at night. Screen space, added on top.
+   */
+  bloom(
+    ctx: CanvasRenderingContext2D,
+    W: number,
+    H: number,
+    a: AtmosState,
+    time: number,
+    motion: number,
+  ) {
+    const clear = 1 - a.overcast * 0.8;
+    const day = (1 - a.night) * clear;
+    const R = Math.max(W, H);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    if (day > 0.02) {
+      const g = ctx.createRadialGradient(W * 0.12, -H * 0.15, 0, W * 0.12, -H * 0.15, R * 0.95);
+      g.addColorStop(0, `rgba(255,246,220,${(0.24 * day).toFixed(3)})`);
+      g.addColorStop(0.5, `rgba(255,240,210,${(0.06 * day).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(255,240,210,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+    const gold = a.golden * clear;
+    if (gold > 0.02) {
+      const sx = W * 0.92;
+      const sy = H * 0.02;
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, R * 0.9);
+      g.addColorStop(0, `rgba(255,190,120,${(0.3 * gold).toFixed(3)})`);
+      g.addColorStop(0.45, `rgba(255,150,110,${(0.14 * gold).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(255,140,100,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      // Long soft rays fanning from the low sun.
+      ctx.translate(sx, sy);
+      for (let i = 0; i < 7; i++) {
+        const ang = Math.PI * 0.55 + i * 0.12 + Math.sin(time * 0.05 * motion + i * 1.7) * 0.03;
+        const a2 = (0.03 + 0.025 * Math.sin(time * 0.2 * motion + i * 2.3)) * gold;
+        ctx.save();
+        ctx.rotate(ang);
+        const rg = ctx.createLinearGradient(0, 0, R * 1.2, 0);
+        rg.addColorStop(0, `rgba(255,215,160,${a2.toFixed(3)})`);
+        rg.addColorStop(1, 'rgba(255,215,160,0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(R * 1.2, -R * 0.05);
+        ctx.lineTo(R * 1.2, R * 0.05);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    if (a.night > 0.3 && clear > 0.3) {
+      const g = ctx.createRadialGradient(W * 0.85, H * 0.05, 0, W * 0.85, H * 0.05, R * 0.8);
+      g.addColorStop(0, `rgba(170,190,255,${(0.16 * a.night * clear).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(170,190,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
     ctx.restore();
   }
 
@@ -134,7 +206,7 @@ export class Atmosphere {
     ctx.globalCompositeOperation = 'lighter';
     for (const l of lights) {
       const flicker = 0.92 + 0.08 * Math.sin(time * 7 + l.x * 0.3) * motion;
-      ctx.globalAlpha = Math.min(1, l.a * a.night * flicker * 0.55);
+      ctx.globalAlpha = Math.min(1, l.a * a.night * flicker * 0.85);
       ctx.drawImage(glowSprite(l.hue, 90, 70), l.x - l.r, l.y - l.r, l.r * 2, l.r * 2);
     }
     if (a.season === 'summer' || a.season === 'spring') {

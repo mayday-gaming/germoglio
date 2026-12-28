@@ -298,9 +298,9 @@ export class ChunkLayer {
     ctx.globalAlpha = 1;
   }
 
-  drawClouds(ctx: CanvasRenderingContext2D, view: View, density: number) {
+  drawClouds(ctx: CanvasRenderingContext2D, view: View, density: number, time = 0) {
     for (const v of this.views.values())
-      if (this.visible(v, view)) v.living.drawClouds(ctx, density);
+      if (this.visible(v, view)) v.living.drawClouds(ctx, density, time);
   }
 
   fireflies() {

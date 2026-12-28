@@ -37,7 +37,7 @@ function ancientMotes(
 }
 import { SpriteCache } from './spritecache';
 import { drawCanal, drawWall, formFor, heightOf } from './specials';
-import { drawTile, surfaceLevel } from './terrain';
+import { drawTileCached, surfaceLevel } from './terrain';
 
 const easeOutBack = (t: number) => {
   const c1 = 1.5;
@@ -532,6 +532,9 @@ export class PlantLayer {
     }
   }
 
+  /** Cast shadows: screen direction per pixel of height, and strength. */
+  sun = { dx: 0.4, dy: 0.18, a: 0.14 };
+
   /** Spots to keep in view (the tile under the finger). */
   focus: Focus[] = [];
   /** 0..1: plan view, everything lowered to footprints with an icon. */
@@ -800,6 +803,23 @@ export class PlantLayer {
           : '';
     const settled = (w2 < 0.02 || w2 === 1) && (f2 < 0.02 || f2 === 1);
     const form = formFor(p);
+    // A long soft shadow on the ground, away from the sun.
+    const sun = this.sun;
+    if (sun.a > 0.01 && h > 8 && this.flat < 0.5 && p.form !== 'bridge' && p.kind !== 'water') {
+      const len = h * (p.ancient ? 1.3 : 1);
+      const w = p.form === 'park' || p.form === 'pier' || p.form === 'treehouse' ? 16 : 11;
+      ctx.save();
+      ctx.globalAlpha *= sun.a;
+      ctx.fillStyle = 'rgb(25,35,55)';
+      ctx.beginPath();
+      ctx.moveTo(-w, 1);
+      ctx.lineTo(w, 1);
+      ctx.lineTo(sun.dx * len + w * 0.45, sun.dy * len + 1);
+      ctx.lineTo(sun.dx * len - w * 0.45, sun.dy * len + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
     // An ancient plant stands larger, with a slow golden shimmer.
     if (p.ancient) {
       ctx.scale(1.32, 1.32);
@@ -848,7 +868,7 @@ export class PlantLayer {
         const [nx, ny] = viewNeighbour(p.gx, p.gy, i, j);
         const t = tileAt(island, nx, ny);
         if (!t || t.level <= lvl || isWater(t.kind)) continue;
-        drawTile(ctx, island, nx, ny);
+        drawTileCached(ctx, island, nx, ny);
       }
   }
 
