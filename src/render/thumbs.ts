@@ -48,6 +48,7 @@ export function herbThumb(id: string, seen: boolean): string {
   let plant: Plant;
   let water = false;
   if (kind === 'seed') plant = fake(what as SeedKind);
+  else if (kind === 'ancient') plant = fake(what as SeedKind);
   else if (kind === 'tree') {
     plant = fake('tree');
     season = what as Season;

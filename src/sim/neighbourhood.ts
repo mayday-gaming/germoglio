@@ -77,6 +77,21 @@ const FEATURES: SeedKind[] = [
   'stone',
 ];
 
+/** What a plant beside a path brings to the houses along it. */
+export const NEED_SOURCES: Record<Exclude<Need, 'calm'>, (n: Plant) => boolean> = {
+  water: (n) => n.kind === 'water' && n.stage >= 2,
+  green: (n) => GREEN.has(n.kind) && n.stage >= 2,
+  light: (n) =>
+    (n.kind === 'glass' && n.stage >= 2) ||
+    ((n.kind === 'ember' ||
+      n.kind === 'lumen' ||
+      n.kind === 'mushroom' ||
+      n.kind === 'observatory') &&
+      n.stage >= 2) ||
+    n.form === 'beacon' ||
+    (n.kind === 'lighthouse' && n.stage === MAX_STAGE),
+};
+
 export function isHouse(p: Plant) {
   return p.kind === 'wood' && p.stage >= 2 && p.form !== 'bridge' && p.form !== 'pier' && !p.wilted;
 }
@@ -107,6 +122,13 @@ export class Neighbourhood {
   }
 
   private has(p: Plant, need: Need) {
+    const s = this.sim;
+    if (this.hasOwn(p, need)) return true;
+    // A finished project nearby, or a path that carries it from farther along.
+    return s.projects.provides(p.gx, p.gy, need) || s.paths.provides(p.gx, p.gy, need);
+  }
+
+  private hasOwn(p: Plant, need: Need) {
     switch (need) {
       case 'calm':
         return !this.near(p, 1, (n) => n.kind === 'bramble' && n.stage >= 1);

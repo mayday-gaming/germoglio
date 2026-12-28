@@ -315,7 +315,7 @@ export const STAGES: Stage[] = [
     act: 4,
     objectives: [
       { type: 'level', level: 10 },
-      { type: 'herb', count: 45 },
+      { type: 'herb', count: 48 },
       { type: 'lands', count: 9 },
     ],
     stars: 6,

@@ -19,6 +19,14 @@ import { SpecialIsles } from './islands';
 import { wonderDrawables } from './wonders';
 import { Inhabitants } from './life';
 import { Particles } from './particles';
+import {
+  drawPaths,
+  drawPuffs,
+  folkDrawables,
+  siteDrawables,
+  wildlifeDrawables,
+  type Puff,
+} from './village';
 import { PlantLayer } from './plants';
 import { setTerrainSeason, surfaceLevel } from './terrain';
 
@@ -93,6 +101,11 @@ export class Renderer {
     /** Depth (gx + gy) of the target tile, to know what stands in front of it. */
     d: 0,
   };
+  /** Goods rising from shops as they are made. */
+  private puffs: Puff[] = [];
+  /** How a named villager is called (set by the app, which knows the language). */
+  folkName: (id: string) => string = (id) => id;
+
   /** Plan view: lowers everything to footprints with icons. */
   plan = false;
   private flat = 0;
@@ -358,6 +371,11 @@ export class Renderer {
         this.camera.glideTo((home.x + c.x) / 2, (home.y + c.y) / 2);
         continue;
       }
+      if (e.type === 'produced') {
+        const c = this.tileCenter(e);
+        this.puffs.push({ x: c.x, y: c.y, good: e.good, t: 0 });
+        continue;
+      }
       if (e.type === 'watered') {
         const c = this.tileCenter(e);
         this.ripples.push({ x: c.x, y: c.y, age: -0.3, hue: 200 });
@@ -469,7 +487,16 @@ export class Renderer {
     this.moistureShown += ((this.showMoisture ? 1 : 0) - this.moistureShown) * damp(6, dt);
     this.chunks.drawMoisture(ctx, view, this.sim, this.moistureShown);
     this.chunks.drawWater(ctx, time, view, m);
-    this.chunks.drawLand(ctx, time, view, m, (i) => this.sim.plants.has(i), atmos.season);
+    const sim = this.sim;
+    this.chunks.drawLand(
+      ctx,
+      time,
+      view,
+      m,
+      (i) => sim.plants.has(i) || sim.paths.tiles.has(i),
+      atmos.season,
+    );
+    drawPaths(ctx, this.sim, view, atmos.season);
     this.drawHighlight(ctx, dt);
     const wishHomes = new Set(this.sim.director.wishes.map((w) => this.sim.idx(w.gx, w.gy)));
     this.people.update(this.sim, dt, atmos.night);
@@ -479,6 +506,9 @@ export class Renderer {
     people.push(...this.fauna.drawables(this.sim, time, atmos.night, m, atmos.snow));
     people.push(...wonderDrawables(this.sim, time, atmos.night, m));
     people.push(...this.boats.drawables(this.sim, dt, time, m, atmos.night));
+    people.push(...siteDrawables(this.sim, time, atmos.night, m));
+    people.push(...wildlifeDrawables(this.sim, time, atmos.night, m));
+    people.push(...folkDrawables(this.sim, time, m, cam.zoom, this.folkName));
     this.plants.zoom = cam.zoom;
     this.flat += ((this.plan ? 1 : 0) - this.flat) * damp(7, dt);
     if (this.flat < 0.002) this.flat = 0;
@@ -516,6 +546,7 @@ export class Renderer {
     this.ambient.update(this.sim, mood, view, this.particles);
     this.ambient.draw(ctx, mood, view);
     this.drawRipples(ctx, dt);
+    drawPuffs(ctx, this.puffs, dt);
     this.particles.draw(ctx, dt);
     this.isles.draw(ctx, this.sim, time, atmos.night, m, wind.gust);
     this.drawSeasonal(ctx, dt, time);

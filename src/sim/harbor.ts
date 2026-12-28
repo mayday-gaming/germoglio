@@ -1,5 +1,6 @@
 import { DAY_SECONDS, TICKS_PER_SECOND } from './clock';
 import { BASE_SEEDS, SEEDS, type SeedKind } from './data/seeds';
+import { bagEntries, countOf, GOODS, isGood, type Bag } from './items';
 import type { Sim } from './sim';
 
 /**
@@ -7,8 +8,6 @@ import type { Sim } from './sim';
  * while and offers two trades: seeds you have plenty of for seeds you lack,
  * or for something rare from far away. You pick one, or none.
  */
-
-export type Bag = Partial<Record<SeedKind, number>>;
 
 export interface Offer {
   give: Bag;
@@ -105,11 +104,23 @@ export class Harbor {
     else if (r < 0.55)
       offers.push({ give: { [second]: 4 }, get: { [scarce[0]!]: 2, [scarce[1]!]: 2 } });
     else offers.push({ give: { [surplus]: 3, [second]: 2 }, get: { [scarce[0]!]: 4 } });
+    // Sailors love what the shops make: goods buy something rare.
+    const goods = GOODS.filter((g) => s.shops.goods[g] >= 3).sort(
+      (a, b) => s.shops.goods[b] - s.shops.goods[a],
+    );
+    if (goods.length) {
+      const g = goods[0]!;
+      const offer: Offer = { give: { [g]: 3 }, get: { [this.pick(RARES)]: 1, [scarce[0]!]: 2 } };
+      if (s.projects.done('greatlight')) offers.push(offer);
+      else offers[1] = offer;
+    } else if (s.projects.done('greatlight'))
+      offers.push({ give: { [second]: 3 }, get: { [this.pick(RARES)]: 1 } });
     return offers;
   }
 
   canAfford(o: Offer) {
-    return Object.entries(o.give).every(([k, n]) => this.sim.pouch[k as SeedKind] >= n!);
+    const s = this.sim;
+    return bagEntries(o.give).every(([k, n]) => countOf(s.pouch, s.shops.goods, k) >= n);
   }
 
   update() {
@@ -118,7 +129,9 @@ export class Harbor {
     if (v) {
       if (s.tick >= v.leave + SAIL_TIME * T) {
         this.visit = null;
-        this.next = s.tick + Math.round((GAP[0] + (GAP[1] - GAP[0]) * s.random()) * T);
+        // A great lighthouse guides boats in twice as often.
+        const k = s.projects.done('greatlight') ? 0.5 : 1;
+        this.next = s.tick + Math.round((GAP[0] + (GAP[1] - GAP[0]) * s.random()) * k * T);
       } else if (s.tick >= v.leave && s.tick - T < v.leave)
         s.events.push({ type: 'boatLeaving', visit: v });
       return;
@@ -156,12 +169,19 @@ export class Harbor {
     if (!v || v.traded || s.tick >= v.leave) return false;
     const o = v.offers[i];
     if (!o || !this.canAfford(o)) return false;
-    for (const [k, n] of Object.entries(o.give)) s.pouch[k as SeedKind] -= n!;
-    for (const [k, n] of Object.entries(o.get)) {
-      s.pouch[k as SeedKind] += n!;
-      if (!s.discovered.has(k as SeedKind)) {
-        s.discovered.add(k as SeedKind);
-        s.events.push({ type: 'discovered', kind: k as SeedKind });
+    for (const [k, n] of bagEntries(o.give)) {
+      if (isGood(k)) s.shops.goods[k] -= n;
+      else s.pouch[k] -= n;
+    }
+    for (const [k, n] of bagEntries(o.get)) {
+      if (isGood(k)) {
+        s.shops.goods[k] += n;
+        continue;
+      }
+      s.pouch[k] += n;
+      if (!s.discovered.has(k)) {
+        s.discovered.add(k);
+        s.events.push({ type: 'discovered', kind: k });
       }
     }
     v.traded = true;

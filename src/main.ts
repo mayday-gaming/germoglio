@@ -1,3 +1,4 @@
+import { isWater } from './world/island';
 import { AudioEngine } from './audio/engine';
 import { startLoop } from './core/loop';
 import { randomSeedCode } from './core/rng';
@@ -17,6 +18,27 @@ import { districtName, hoodText } from './i18n/hood';
 import { guideView } from './guide';
 import { objectiveText, stageName } from './i18n/journey';
 import { MOMENT_ICON } from './ui/moments';
+import { SPECIES_ORDER } from './sim/animals';
+import { FOLK, type FolkId } from './sim/folk';
+import { bagEntries, countOf, GOODS, isGood, type Bag, type Item } from './sim/items';
+import { PROJECTS, type ProjectId } from './sim/projects';
+import { GOODS_CAP, SHOPS } from './sim/shops';
+import {
+  animalHow,
+  animalName,
+  folkArrive,
+  folkLine,
+  folkName,
+  folkRole,
+  goodName,
+  projectEffect,
+  projectName,
+  shopHow,
+  shopName,
+  vt,
+} from './i18n/village';
+import { ANIMAL_ICON, GOOD_ICON } from './ui/icons';
+import { portrait, type Need as TownNeed, type TownView } from './ui/villagesheet';
 import { SEED_ICON } from './ui/icons';
 import { herbThumb } from './render/thumbs';
 import { challengeText, seasonalChip, seasonalNews } from './i18n/seasonal';
@@ -124,6 +146,23 @@ const hud = createHud(document.getElementById('hud')!, {
   onWish: (w) => {
     renderer.glideTo(w.gx, w.gy);
     hud.toast(`«${wishLine(w.wish, w.line)}»`);
+  },
+  onVillageOpen: () => refreshTown(),
+  onStartProject: (id) => hud.armSite(id, vt().chooseSite(projectName(id as ProjectId))),
+  onDonate: () => {
+    const n = sim.projects.donate();
+    hud.toast(n ? vt().gave(n) : vt().nothingToGive);
+    if (n) {
+      audio.collected();
+      hud.setPouch(sim.pouch);
+    }
+    refreshTown();
+  },
+  onDeliver: (id) => {
+    if (sim.folk.give(id as FolkId)) {
+      hud.setPouch(sim.pouch);
+      refreshTown();
+    }
   },
   onPlan: (on) => {
     renderer.plan = on;
@@ -296,6 +335,137 @@ function growWhileAway(s: Sim, savedAt: number | undefined): string[] | null {
 /** What the quests panel shows. */
 const boatName = (n: number) => t.boatNames[n % t.boatNames.length]!;
 
+/** Icon and name of a seed or a good. */
+const itemIcon = (k: Item) => (isGood(k) ? GOOD_ICON[k] : SEED_ICON[k]);
+const itemName = (k: Item) => (isGood(k) ? goodName(k) : seedName(k));
+
+function townView(): TownView {
+  const s = sim;
+  const building = s.projects.building();
+  const needsOf = (bag: Bag, given: Bag): TownNeed[] =>
+    bagEntries(bag).map(([k, n]) => ({
+      icon: itemIcon(k),
+      name: itemName(k),
+      have: (given[k] ?? 0) + countOf(s.pouch, s.shops.goods, k),
+      need: n,
+    }));
+  return {
+    goods: GOODS.map((g) => ({
+      icon: GOOD_ICON[g],
+      name: goodName(g),
+      n: s.shops.goods[g],
+      cap: GOODS_CAP,
+    })),
+    projects: PROJECTS.map((d) => {
+      const site = s.projects.siteOf(d.id);
+      const phases = d.phases.length;
+      const state = site
+        ? site.phase >= phases
+          ? 'done'
+          : 'building'
+        : s.village.level < d.level
+          ? 'locked'
+          : building
+            ? 'busy'
+            : 'open';
+      const needs = site && state === 'building' ? needsOf(d.phases[site.phase]!, site.given) : [];
+      return {
+        id: d.id,
+        name: projectName(d.id),
+        effect: projectEffect(d.id),
+        state,
+        level: d.level,
+        phase: site?.phase ?? 0,
+        phases,
+        needs,
+        canGive:
+          !!site &&
+          state === 'building' &&
+          bagEntries(s.projects.missing(site)).some(
+            ([k]) => countOf(s.pouch, s.shops.goods, k) > 0,
+          ),
+        stars: d.stars,
+      };
+    }),
+    shops: SHOPS.map((d) => ({
+      name: shopName(d.id),
+      icon: GOOD_ICON[d.good],
+      good: goodName(d.good),
+      how: shopHow(d.id),
+      open: [...s.shops.shops.values()].filter((x) => x.id === d.id).length,
+    })),
+    folk: FOLK.map((f) => {
+      const r = s.folk.residents.get(f.id);
+      if (!r)
+        return {
+          id: f.id,
+          name: folkName(f.id),
+          role: folkRole(f.id),
+          hue: f.hue,
+          state: 'away' as const,
+          arrive: folkArrive(f.id),
+          line: '',
+          chapter: 0,
+          chapters: f.chapters.length,
+          deliver: false,
+          canDeliver: false,
+        };
+      const ch = s.folk.current(r);
+      const done = s.folk.finished(r);
+      const [have, need] = ch ? s.folk.progress(r, ch.ask) : [0, 0];
+      const ask = ch?.ask;
+      return {
+        id: f.id,
+        name: folkName(f.id),
+        role: folkRole(f.id),
+        hue: f.hue,
+        state: done ? ('done' as const) : ch ? ('asking' as const) : ('resting' as const),
+        arrive: '',
+        line: ch ? folkLine(f.id, r.chapter) : '',
+        chapter: r.chapter,
+        chapters: f.chapters.length,
+        need: ch
+          ? {
+              icon: ask?.type === 'give' ? itemIcon(ask.item) : '',
+              name: '',
+              have,
+              need,
+            }
+          : undefined,
+        deliver: ask?.type === 'give',
+        canDeliver: ask?.type === 'give' && have >= need,
+      };
+    }),
+    animals: SPECIES_ORDER.map((sp) => {
+      const here = s.animals.animals.has(sp);
+      const state = here
+        ? s.animals.present(sp)
+          ? ('here' as const)
+          : ('away' as const)
+        : s.animals.ready(sp)
+          ? ('coming' as const)
+          : ('unknown' as const);
+      return { name: animalName(sp), icon: ANIMAL_ICON[sp], how: animalHow(sp), state };
+    }),
+    paths: { used: s.paths.tiles.size, budget: s.paths.budget() },
+  };
+}
+
+/** "2 pietra, 1 vetro" for a bag of seeds and goods. */
+function bagLine(b: Bag) {
+  return bagEntries(b)
+    .map(([k, n]) => `${n} ${itemName(k).toLowerCase()}`)
+    .join(', ');
+}
+
+function refreshTown() {
+  const v = townView();
+  const badge =
+    v.folk.filter((f) => f.state === 'asking').length +
+    (v.projects.some((p) => p.state === 'building' && p.canGive) ? 1 : 0);
+  hud.setTown(v, badge);
+}
+
 function tradeView(): TradeView | null {
   const v = sim.harbor.visit;
   if (!v || sim.tick >= v.leave) return null;
@@ -442,7 +612,20 @@ function toneFor(p: Picked): Tone {
   const tool = hud.tool();
   if (!tool) return 'neutral';
   if (tool.type === 'water') return 'ok';
-  if (tool.type === 'dig') return sim.plants.has(sim.idx(p.gx, p.gy)) ? 'ok' : 'neutral';
+  if (tool.type === 'dig')
+    return sim.plants.has(sim.idx(p.gx, p.gy)) || sim.paths.has(p.gx, p.gy) ? 'ok' : 'neutral';
+  if (tool.type === 'path') {
+    const r = sim.paths.canLay(p.gx, p.gy);
+    return r === 'ok' ? 'ok' : r === 'already' ? 'neutral' : 'bad';
+  }
+  if (tool.type === 'site') {
+    const free =
+      !isWater(sim.tileKind(p.gx, p.gy)) &&
+      !sim.plantAt(p.gx, p.gy) &&
+      !sim.paths.has(p.gx, p.gy) &&
+      !sim.projects.siteAt(p.gx, p.gy);
+    return free ? 'ok' : 'bad';
+  }
   const r = sim.canPlant(p.gx, p.gy, tool.kind);
   if (r === 'ok' || r === 'stack') return 'ok';
   if (r === 'occupied') return 'neutral';
@@ -479,8 +662,47 @@ function act(p: Picked, stroke: Set<string> | null) {
     navigator.vibrate?.(6);
     return;
   }
+  if (tool?.type === 'path') {
+    const r = sim.paths.canLay(p.gx, p.gy);
+    if (r === 'already' && !stroke) {
+      sim.paths.lift(p.gx, p.gy);
+      renderer.tap(p, 'neutral');
+      return;
+    }
+    if (r === 'ok') {
+      sim.paths.lay(p.gx, p.gy);
+      renderer.tap(p, 'ok', 36);
+      navigator.vibrate?.(4);
+    } else if (r !== 'already') {
+      renderer.tap(p, 'bad');
+      say(r === 'full' ? t.pathFull : r === 'water' ? t.pathWater : t.pathOccupied);
+    }
+    return;
+  }
+  if (tool?.type === 'site') {
+    const id = tool.id as ProjectId;
+    const r = sim.projects.start(id, p.gx, p.gy);
+    if (r === 'ok') {
+      renderer.tap(p, 'ok', 44);
+      audio.fanfare();
+      hud.selectTool('none');
+      hud.toast(vt().siteStarted(projectName(id)));
+      refreshTown();
+      setTimeout(() => hud.openTown('projects'), 900);
+    } else {
+      renderer.tap(p, 'bad');
+      say(vt().siteBad);
+    }
+    return;
+  }
   if (tool?.type === 'dig') {
     const plant = sim.plantAt(p.gx, p.gy);
+    if (!plant && sim.paths.has(p.gx, p.gy)) {
+      sim.paths.lift(p.gx, p.gy);
+      renderer.tap(p, 'ok', 28);
+      audio.dug();
+      return;
+    }
     if (!plant) {
       if (!stroke) {
         renderer.tap(p, 'neutral');
@@ -501,12 +723,12 @@ function act(p: Picked, stroke: Set<string> | null) {
     } else if (plant.kind !== 'bramble') say(t.dugNothing);
     return;
   }
-  const result = tool ? sim.canPlant(p.gx, p.gy, tool.kind) : 'occupied';
+  const result = tool?.type === 'seed' ? sim.canPlant(p.gx, p.gy, tool.kind) : 'occupied';
   if (occupied && result === 'notReady') {
     const base = sim.plantAt(p.gx, p.gy)!;
     say(t.notReady(seedName(base.kind)));
   }
-  if (!tool || (occupied && result !== 'stack')) {
+  if (!tool || tool.type !== 'seed' || (occupied && result !== 'stack')) {
     if (stroke) return;
     renderer.tap(p, 'neutral');
     renderer.poke(p);
@@ -704,6 +926,62 @@ startLoop({
           hud.announce(t.dailyDone, t.dailyScore(e.left, best));
           audio.happening('legendary');
           sim.director.force('fireworks');
+        } else if (e.type === 'shopOpened') {
+          hud.toast(t.shopOpened(shopName(e.shop)));
+          refreshTown();
+        } else if (e.type === 'produced') {
+          audio.tick();
+        } else if (e.type === 'animalArrived') {
+          hud.celebrate({
+            title: t.animalArrived(animalName(e.species)),
+            sub: animalHow(e.species),
+            icon: ANIMAL_ICON[e.species],
+          });
+          audio.happening('rare');
+          refreshTown();
+        } else if (e.type === 'animalGift') {
+          const at = anchorOf(e);
+          const pouch = { ...sim.pouch };
+          hud.toast(t.animalGift(animalName(e.species)));
+          requestAnimationFrame(() =>
+            hud.flyReward({ x: at.x, y: at.y - 20 }, e.kind, e.amount, pouch),
+          );
+        } else if (e.type === 'folkArrived') {
+          hud.celebrate({
+            title: t.folkArrived(folkName(e.id)),
+            sub: folkLine(e.id, 0),
+            icon: portrait(FOLK.find((f) => f.id === e.id)!.hue, false),
+          });
+          refreshTown();
+        } else if (e.type === 'folkChapter') {
+          const more = folkLine(e.id, e.chapter + 1);
+          hud.celebrate({
+            title: t.folkThanks(folkName(e.id)),
+            sub: more ? t.folkMore : t.folkStoryDone,
+            icon: portrait(FOLK.find((f) => f.id === e.id)!.hue, false),
+            prize: `+${e.stars} ★ · ${bagLine(e.gift)}`,
+          });
+          hud.setPouch(sim.pouch);
+          refreshTown();
+        } else if (e.type === 'projectPhase') {
+          if (e.finished) {
+            const d = PROJECTS.find((x) => x.id === e.id)!;
+            hud.celebrate({
+              title: projectName(e.id),
+              sub: projectEffect(e.id),
+              icon: MOMENT_ICON.land,
+              prize: `+${d.stars} ★`,
+            });
+            audio.happening('legendary');
+          } else hud.toast(t.phaseDone(projectName(e.id)));
+          refreshTown();
+        } else if (e.type === 'ancient') {
+          hud.celebrate({
+            title: t.ancientTitle(seedName(e.kind)),
+            sub: t.ancientSub,
+            icon: SEED_ICON[e.kind],
+          });
+          audio.happening('legendary');
         } else if (e.type === 'stageDone') {
           const next = sim.journey.current;
           hud.celebrate({
@@ -853,6 +1131,7 @@ startLoop({
       if (js && !sim.challenge) {
         const prog = sim.journey.progress();
         const nextObj = js.objectives.findIndex((_, k) => prog[k]![0] < prog[k]![1]);
+        refreshTown();
         hud.setJourney({
           step: sim.journey.stage + 1,
           name: stageName(js.id),

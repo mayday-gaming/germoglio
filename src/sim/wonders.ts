@@ -173,6 +173,9 @@ export const HERB_PAGES: string[] = [
   ...HERB_FORMS.map((f) => `form:${f}`),
   ...SEASONS.map((s) => `tree:${s}`),
   ...WONDER_ORDER.map((w) => `wonder:${w}`),
+  'ancient:tree',
+  'ancient:pine',
+  'ancient:vine',
 ];
 
 export class Wonders {
@@ -273,11 +276,14 @@ export class Wonders {
       if (this.herb.has(id)) return;
       this.herb.add(id);
       if (!silent) s.events.push({ type: 'herb', id });
+      // A finished library pays a star for every new page.
+      if (!silent && s.projects?.done('library')) s.village.stars += 1;
     };
     for (const p of s.plants.values()) {
       if (p.stage === MAX_STAGE && !p.form) add(`seed:${p.kind}`);
       if (p.form && p.stage >= 2) add(`form:${p.form}`);
       if (p.kind === 'tree' && p.stage === MAX_STAGE && !p.form) add(`tree:${s.clock.season}`);
+      if (p.ancient) add(`ancient:${p.kind}`);
     }
     for (const w of this.found) add(`wonder:${w}`);
   }

@@ -7,12 +7,32 @@ import type { DiaryEntry, Wish } from '../sim/events/director';
 import { EVENT_KINDS } from '../sim/events/data';
 import { eventTitle, seedName, wishLine } from '../i18n/content';
 import { dataUrlToBlob, offerFile } from './files';
-import { CLOCK, FLAG, HERB, MENU, PLAN, RESTART, ROTATE, SHOVEL, STAR } from './icons';
+import {
+  CLOCK,
+  FLAG,
+  HERB,
+  MENU,
+  PATH_TOOL,
+  PLAN,
+  RESTART,
+  ROTATE,
+  SHOVEL,
+  STAR,
+  VILLAGE,
+} from './icons';
+import { paintTown, type TownTab, type TownView } from './villagesheet';
+import { vt } from '../i18n/village';
 import { NEED_LEGEND } from './legend';
 import { INTRO_SCENES } from './intro';
 import { BOOK, CAMERA, CLOSE, SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN, WISH } from './icons';
 
-export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | { type: 'dig' } | null;
+export type Tool =
+  | { type: 'seed'; kind: SeedKind }
+  | { type: 'water' }
+  | { type: 'dig' }
+  | { type: 'path' }
+  | { type: 'site'; id: string }
+  | null;
 
 export interface Inspect {
   title: string;
@@ -91,6 +111,10 @@ export interface GuideView {
 
 export interface Hud {
   setPlan: (on: boolean) => void;
+  setTown: (v: TownView, badge: number) => void;
+  openTown: (tab?: TownTab) => void;
+  /** Arm the building-site tool for a project (tap a tile to place it). */
+  armSite: (id: string, label: string) => void;
   setGuide: (v: GuideView) => void;
   setLandChip: (label: string | null) => void;
   setJourney: (v: { step: number; name: string; next: string; dots: boolean[] } | null) => void;
@@ -167,6 +191,10 @@ interface HudOptions {
   onWish: (wish: Wish) => void;
   onPhotoMode: (on: boolean) => void;
   onPlan: (on: boolean) => void;
+  onVillageOpen: () => void;
+  onStartProject: (id: string) => void;
+  onDonate: () => void;
+  onDeliver: (id: string) => void;
   onRotate: (dir: 1 | -1) => void;
   onShoot: () => void;
   onReroll: (id: number) => void;
@@ -228,6 +256,16 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <div class="q-list pages"></div>
       <div class="q-ach collection" hidden></div>
     </section>
+    <section class="diary villagesheet" aria-label="${vt().village}" aria-hidden="true">
+      <header><h2>${vt().village}</h2><button class="icon-btn close-village" aria-label="${t.close}">${CLOSE}</button></header>
+      <nav class="tabs" role="tablist">
+        <button class="tab vtab on" data-vtab="projects" role="tab">${vt().projects}</button>
+        <button class="tab vtab" data-vtab="shops" role="tab">${vt().shops}</button>
+        <button class="tab vtab" data-vtab="folk" role="tab">${vt().folk}</button>
+        <button class="tab vtab" data-vtab="animals" role="tab">${vt().animals}</button>
+      </nav>
+      <div class="village-body pages"></div>
+    </section>
     <section class="diary guidesheet" aria-label="${t.guide}" aria-hidden="true">
       <header><h2>${t.guide}</h2><button class="icon-btn close-guide" aria-label="${t.close}">${CLOSE}</button></header>
       <nav class="tabs" role="tablist">
@@ -287,6 +325,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <button class="icon-btn open-quests" aria-label="${t.quests}" title="${t.quests}">${FLAG}<span class="lvl"></span></button>
       <button class="icon-btn open-diary" aria-label="${t.diary}" title="${t.diary}">${BOOK}</button>
       <button class="icon-btn open-herb" aria-label="${t.herb}" title="${t.herb}">${HERB}<span class="lvl"></span></button>
+      <button class="icon-btn open-village" aria-label="${vt().village}" title="${vt().village}">${VILLAGE}<span class="lvl"></span></button>
       <button class="icon-btn open-vol" aria-label="${t.settings}" title="${t.settings}" aria-expanded="false">${MENU}</button>
       <div class="vol" role="group" aria-label="${t.settings}">
         <div class="quick">
@@ -346,6 +385,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <span class="sep"></span>
       <button class="tool" data-water aria-label="${t.water}" title="${t.water}">${WATERING_CAN}</button>
       <button class="tool" data-dig aria-label="${t.shovel}" title="${t.shovel}">${SHOVEL}</button>
+      <button class="tool" data-path aria-label="${t.pathTool}" title="${t.pathTool}">${PATH_TOOL}</button>
       <span class="tool-ind" aria-hidden="true"></span>
     </nav>
   `;
@@ -996,13 +1036,64 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     }
   };
   function closeSheets(except: HTMLElement) {
-    for (const el of [diary, qsheet, herbSheet, guideSheet])
+    for (const el of [diary, qsheet, herbSheet, guideSheet, townSheet])
       if (el !== except && el.classList.contains('open')) {
         el.classList.remove('open');
         el.setAttribute('aria-hidden', 'true');
       }
   }
   $('.open-herb').addEventListener('click', () => openHerb(!herbSheet.classList.contains('open')));
+
+  // ---- The village: projects, shops, people, animals ----
+  const townSheet = $('.villagesheet');
+  const townBody = $('.village-body');
+  let townTab: TownTab = 'projects';
+  let townView: TownView | null = null;
+  let townKey = '';
+  const paintTownSheet = (force = false) => {
+    if (!townView) return;
+    const html = paintTown(townView, townTab);
+    if (!force && html === townKey) return;
+    townKey = html;
+    townBody.innerHTML = html;
+    townSheet
+      .querySelectorAll<HTMLElement>('[data-vtab]')
+      .forEach((b) => b.classList.toggle('on', b.dataset.vtab === townTab));
+  };
+  const openTown = (open: boolean, tab?: TownTab) => {
+    if (open) closeSheets(townSheet);
+    if (tab) townTab = tab;
+    townSheet.classList.toggle('open', open);
+    townSheet.setAttribute('aria-hidden', String(!open));
+    if (open) {
+      opts.onVillageOpen();
+      paintTownSheet(true);
+      intro(townSheet);
+    }
+  };
+  townSheet.addEventListener('click', (e) => {
+    const el = e.target as HTMLElement;
+    const tab = el.closest<HTMLElement>('[data-vtab]');
+    if (tab) {
+      townTab = tab.dataset.vtab as TownTab;
+      paintTownSheet(true);
+      intro(townSheet);
+      return;
+    }
+    const start = el.closest<HTMLElement>('[data-start]');
+    if (start) {
+      openTown(false);
+      opts.onStartProject(start.dataset.start!);
+      return;
+    }
+    if (el.closest('[data-give]:not([disabled])')) opts.onDonate();
+    const d = el.closest<HTMLElement>('[data-deliver]:not([disabled])');
+    if (d) opts.onDeliver(d.dataset.deliver!);
+  });
+  $('.open-village').addEventListener('click', () =>
+    openTown(!townSheet.classList.contains('open')),
+  );
+  $('.close-village').addEventListener('click', () => openTown(false));
   $('.close-herb').addEventListener('click', () => openHerb(false));
 
   // View: plan view toggles; rotate turns a quarter (long press turns the other way).
@@ -1104,7 +1195,9 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       ? { type: 'seed', kind }
       : b.hasAttribute('data-dig')
         ? { type: 'dig' }
-        : { type: 'water' };
+        : b.hasAttribute('data-path')
+          ? { type: 'path' }
+          : { type: 'water' };
   };
   const isOn = (b: HTMLButtonElement) => {
     const bt = toolOf(b);
@@ -1202,6 +1295,22 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
 
   return {
     setPlan,
+    setTown(v, badge) {
+      townView = v;
+      const lvl = $('.open-village .lvl');
+      lvl.textContent = badge ? String(badge) : '';
+      lvl.classList.toggle('show', badge > 0);
+      if (townSheet.classList.contains('open')) paintTownSheet();
+    },
+    openTown(tab) {
+      openTown(true, tab);
+    },
+    armSite(id, label) {
+      tool = { type: 'site', id };
+      refreshTools();
+      opts.onToolChange(tool);
+      note(label, 'soft');
+    },
     setSeed(c) {
       code.classList.add('swap');
       setTimeout(

@@ -141,6 +141,10 @@ export function pageName(id: string) {
   if (kind === 'seed') return seedName(what as never);
   if (kind === 'form') return formTitleFor(what as never);
   if (kind === 'tree') return tr(SEASON_NAME[what]!);
+  if (kind === 'ancient')
+    return lang === 'it'
+      ? `${seedName(what as never)} secolare`
+      : `Ancient ${seedName(what as never).toLowerCase()}`;
   return tr(WONDER_TEXT[what as WonderId].name);
 }
 
@@ -152,6 +156,10 @@ export function pageHint(id: string) {
     return lang === 'it'
       ? `Fai maturare: ${seedName(what as never).toLowerCase()}.`
       : `Grow to full size: ${seedName(what as never).toLowerCase()}.`;
+  if (kind === 'ancient')
+    return lang === 'it'
+      ? `Lascia crescere ${seedName(what as never).toLowerCase()} per tante stagioni.`
+      : `Let a ${seedName(what as never).toLowerCase()} grow for many seasons.`;
   return '';
 }
 

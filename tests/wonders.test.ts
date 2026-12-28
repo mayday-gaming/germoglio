@@ -93,6 +93,6 @@ describe('wonders', () => {
     run(sim, 1.1);
     for (const id of ['seed:stone', 'seed:moss', 'form:stonehouse'])
       expect(sim.wonders.herb.has(id)).toBe(true);
-    expect(HERB_PAGES).toHaveLength(45);
+    expect(HERB_PAGES).toHaveLength(48);
   });
 });

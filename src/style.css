@@ -2868,3 +2868,221 @@ button:focus-visible,
   opacity: 0;
   pointer-events: none;
 }
+
+/* ---- Village sheet: projects, shops, people, animals ---- */
+.open-village {
+  position: relative;
+}
+.open-village .lvl {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: hsl(14, 70%, 54%);
+  color: #fff;
+  font:
+    600 11px/18px ui-rounded,
+    system-ui,
+    sans-serif;
+  text-align: center;
+}
+.open-village .lvl:empty {
+  display: none;
+}
+.villagesheet {
+  z-index: 5;
+}
+.village-body {
+  overflow-y: auto;
+}
+.v-dim {
+  color: hsl(30, 12%, 50%);
+}
+.v-store {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.v-good {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  background: hsl(40, 50%, 94%);
+  border: 1px solid hsla(30, 30%, 40%, 0.15);
+  font-weight: 600;
+  font-size: 13px;
+}
+.v-good svg,
+.v-need svg {
+  width: 22px;
+  height: 22px;
+}
+.v-good.empty {
+  opacity: 0.45;
+}
+.v-card h4,
+.v-person h4 {
+  margin: 0 0 2px;
+  font-size: 15.5px;
+}
+.v-card p {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: hsl(30, 15%, 32%);
+}
+.v-card.locked {
+  opacity: 0.55;
+}
+.v-card.done {
+  background: linear-gradient(90deg, hsla(104, 40%, 60%, 0.1), transparent);
+}
+.v-card .pill,
+.v-person .pill {
+  margin-top: 8px;
+  justify-self: start;
+}
+.v-phase {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: center;
+  margin: 6px 0;
+}
+.v-needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.v-need {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 999px;
+  background: hsl(30, 30%, 94%);
+  font-size: 12.5px;
+}
+.v-need.ok {
+  background: hsl(104, 40%, 90%);
+  color: hsl(104, 40%, 28%);
+}
+.v-person {
+  grid-template-columns: 52px 1fr;
+  align-items: start;
+}
+.v-face {
+  width: 48px;
+  height: 48px;
+}
+.v-face.faded {
+  filter: grayscale(1) opacity(0.4);
+}
+.v-role {
+  font-weight: 400;
+  font-size: 13px;
+  color: hsl(30, 15%, 46%);
+}
+.v-line {
+  margin: 6px 0;
+  font-style: italic;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.v-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.v-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: hsla(30, 20%, 40%, 0.2);
+}
+.v-dots i.on {
+  background: hsl(44, 80%, 55%);
+}
+.v-album {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 6px;
+}
+.v-animal {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 2px;
+  padding: 12px 8px;
+  border-radius: 14px;
+  background: hsl(40, 45%, 95%);
+  border: 1px solid hsla(30, 30%, 40%, 0.12);
+}
+.v-animal h4 {
+  margin: 0;
+  font-size: 14.5px;
+}
+.v-animal small {
+  font-size: 12px;
+  color: hsl(30, 15%, 46%);
+  line-height: 1.3;
+}
+.v-aicon svg {
+  width: 46px;
+  height: 46px;
+}
+.v-animal.unknown .v-aicon {
+  filter: brightness(0) opacity(0.18);
+}
+.v-animal.coming .v-aicon {
+  filter: grayscale(0.6) opacity(0.6);
+  animation: v-breathe 2s ease-in-out infinite;
+}
+.v-animal.here {
+  background: hsl(104, 40%, 93%);
+}
+@keyframes v-breathe {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+/* Three tools stay pinned now: watering can, shovel and path. */
+.toolbar .sep {
+  right: calc(var(--step) * 3);
+}
+.tool[data-water] {
+  right: calc(var(--step) * 2);
+}
+.tool[data-dig] {
+  right: var(--step);
+  box-shadow: none;
+}
+.tool[data-path] {
+  position: sticky;
+  right: 0;
+  z-index: 6;
+  background: hsla(200, 30%, 96%, 0.92);
+}
+.tool[data-path].on {
+  background: #fff;
+}
+/* Five buttons at the top on phones: the status card gives way. */
+@media (max-width: 520px) {
+  .status {
+    max-width: calc(100vw - 5 * 40px - 4 * 6px - 14px - 14px - 10px);
+  }
+  .sound {
+    gap: 6px;
+  }
+}
+.v-person small {
+  display: block;
+  margin-top: 2px;
+}

@@ -8,6 +8,33 @@ import type { Particles } from './particles';
 import type { Drawable } from './life';
 import { setRoofSnow } from './shapes';
 import { SEED_ICON } from '../ui/icons';
+import { drawShopSign } from './village';
+
+/** Soft golden ring at the foot of an ancient plant. */
+function glowRing(ctx: CanvasRenderingContext2D, time: number, motion: number) {
+  const a = 0.18 + 0.06 * Math.sin(time * 1.2 * motion);
+  ctx.fillStyle = `hsla(46, 90%, 70%, ${a.toFixed(3)})`;
+  ctx.beginPath();
+  ctx.ellipse(0, 1, 22, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Golden motes drifting up from an ancient plant. */
+function ancientMotes(
+  ctx: CanvasRenderingContext2D,
+  time: number,
+  motion: number,
+  variant: number,
+) {
+  for (let i = 0; i < 5; i++) {
+    const k = (time * 0.12 * Math.max(0.3, motion) + i / 5 + variant * 0.07) % 1;
+    const x = Math.sin(i * 2.4 + variant) * 12 + Math.sin(time * 0.7 + i) * 2;
+    ctx.fillStyle = `hsla(48, 100%, 78%, ${(0.8 * Math.sin(k * Math.PI)).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(x, -6 - k * 44, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
 import { SpriteCache } from './spritecache';
 import { drawCanal, drawWall, formFor, heightOf } from './specials';
 import { drawTile, surfaceLevel } from './terrain';
@@ -773,11 +800,19 @@ export class PlantLayer {
           : '';
     const settled = (w2 < 0.02 || w2 === 1) && (f2 < 0.02 || f2 === 1);
     const form = formFor(p);
+    // An ancient plant stands larger, with a slow golden shimmer.
+    if (p.ancient) {
+      ctx.scale(1.32, 1.32);
+      glowRing(ctx, time, motion);
+    }
     if (!(settled && this.sprites.draw(ctx, p, form, f, filter))) {
       if (filter) ctx.filter = filter;
       form(ctx, f);
       ctx.filter = 'none';
     }
+    const shop = sim.shops.shopAt(sim.idx(p.gx, p.gy));
+    if (shop && p.stage === MAX_STAGE && this.flat < 0.5) drawShopSign(ctx, shop.id, time, motion);
+    if (p.ancient) ancientMotes(ctx, time, motion, p.variant);
     ctx.restore();
     const trouble = Math.max(wk, fk);
     if (trouble > 0.05) this.drawTrouble(ctx, p, c.x, c.y, time, motion, trouble);

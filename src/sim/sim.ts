@@ -37,7 +37,13 @@ import {
   type FormId,
   type StackRule,
 } from './data/combos';
-import { clockAt, SEASON_GROWTH, type Clock } from './clock';
+import { clockAt, DAY_SECONDS, SEASON_GROWTH, type Clock } from './clock';
+import { Shops, type ShopId, type ShopsState } from './shops';
+import { Projects, type ProjectId, type ProjectsState } from './projects';
+import { Paths, type PathsState } from './paths';
+import { Animals, type AnimalsState, type Species } from './animals';
+import { Folk, type FolkId, type FolkState } from './folk';
+import type { Bag, Good } from './items';
 import {
   BASE_SEEDS,
   GROWTH_PACE,
@@ -72,6 +78,10 @@ export interface Plant {
   frozen?: boolean;
   /** Hit by the sea in a storm: rests until the storm is over. */
   battered?: boolean;
+  /** Tick it reached full size (old trees become monumental with time). */
+  matureAt?: number;
+  /** A monumental, ancient plant. */
+  ancient?: boolean;
 }
 
 export interface Stats {
@@ -129,6 +139,32 @@ export type SimEvent =
   | { type: 'pollenLost'; gx: number; gy: number; kind: SeedKind }
   | { type: 'discovered'; kind: SeedKind }
   | { type: 'unlocked'; kind: SeedKind }
+  | { type: 'shopOpened'; gx: number; gy: number; shop: ShopId }
+  | { type: 'produced'; gx: number; gy: number; good: Good }
+  | { type: 'projectStarted'; id: ProjectId; gx: number; gy: number }
+  | {
+      type: 'projectPhase';
+      id: ProjectId;
+      gx: number;
+      gy: number;
+      phase: number;
+      finished: boolean;
+    }
+  | { type: 'pathLaid'; gx: number; gy: number }
+  | { type: 'pathLifted'; gx: number; gy: number }
+  | { type: 'animalArrived'; species: Species; gx: number; gy: number }
+  | { type: 'animalGift'; species: Species; gx: number; gy: number; kind: SeedKind; amount: number }
+  | { type: 'folkArrived'; id: FolkId; gx: number; gy: number }
+  | {
+      type: 'folkChapter';
+      id: FolkId;
+      chapter: number;
+      gx: number;
+      gy: number;
+      gift: Bag;
+      stars: number;
+    }
+  | { type: 'ancient'; gx: number; gy: number; kind: SeedKind }
   | { type: 'happening'; ev: Happening }
   | { type: 'wish'; wish: Wish }
   | { type: 'wishGranted'; wish: Wish; text: string }
@@ -206,6 +242,11 @@ export interface SimSave {
   harbor?: HarborState;
   seasons?: SeasonsState;
   journey?: JourneyState;
+  shops?: ShopsState;
+  projects?: ProjectsState;
+  paths?: PathsState;
+  animals?: AnimalsState;
+  folk?: FolkState;
   stats?: Stats;
 }
 
@@ -254,6 +295,10 @@ const FROST_TENDER = new Set<SeedKind>([
   'reed',
   'mushroom',
 ]);
+/** Plants that grow monumental with age, and after how many days at full size. */
+export const ANCIENT_KINDS = new Set<SeedKind>(['tree', 'pine', 'vine']);
+export const ANCIENT_DAYS = 24;
+
 /** Forms made by planting on top without restarting growth: they never come undone by themselves. */
 const STACKED_FORMS = new Set<FormId>(STACKS.filter((r) => !r.restart).map((r) => r.form));
 /** Flower beds nearby make pollen come this much sooner. */
@@ -351,6 +396,11 @@ export class Sim {
   seasons: Seasons;
   /** The path of stages. */
   journey: Journey;
+  shops: Shops;
+  projects: Projects;
+  paths: Paths;
+  animals: Animals;
+  folk: Folk;
   /** Set for the daily challenge: a small island with counted seeds and one goal. */
   challenge: ChallengeGoal | null = null;
   challengeDone = false;
@@ -381,6 +431,11 @@ export class Sim {
     this.harbor = new Harbor(this);
     this.seasons = new Seasons(this);
     this.journey = new Journey(this);
+    this.shops = new Shops(this);
+    this.projects = new Projects(this);
+    this.paths = new Paths(this);
+    this.animals = new Animals(this);
+    this.folk = new Folk(this);
   }
 
   idx(gx: number, gy: number) {
@@ -395,7 +450,7 @@ export class Sim {
     return this.inside(gx, gy) ? this.plants.get(this.idx(gx, gy)) : undefined;
   }
 
-  private tileKind(gx: number, gy: number) {
+  tileKind(gx: number, gy: number) {
     return this.inside(gx, gy) ? this.island.tiles[this.idx(gx, gy)]!.kind : 'deep';
   }
 
@@ -522,6 +577,7 @@ export class Sim {
 
   canPlant(gx: number, gy: number, kind: SeedKind): PlantResult {
     if (!this.inside(gx, gy)) return 'water';
+    if (this.paths?.has(gx, gy) || this.projects?.siteAt(gx, gy)) return 'occupied';
     const existing = this.plantAt(gx, gy);
     if (existing) {
       const rule = this.stackRule(existing, kind);
@@ -588,6 +644,14 @@ export class Sim {
       refund = 1;
       p.form = undefined;
       whole = false;
+    } else if (p.form && STACKED_FORMS.has(p.form)) {
+      // A top that did not restart growth comes off and leaves the base as it was.
+      const rule = STACKS.find((r) => r.form === p.form)!;
+      kind = rule.top;
+      refund = 0;
+      p.kind = rule.base;
+      p.form = undefined;
+      whole = false;
     } else if (p.base) {
       const rule = STACKS.find((r) => r.base === p.base && r.form === p.form);
       kind = rule?.top ?? p.kind;
@@ -643,7 +707,10 @@ export class Sim {
     const pol = this.pollen.get(i);
     if (!pol) return null;
     this.pollen.delete(i);
-    const amount = this.nearHive(gx, gy) || (pol.kind === 'wheat' && this.nearMill(gx, gy)) ? 2 : 1;
+    const src = this.plantAt(gx, gy);
+    const amount =
+      (this.nearHive(gx, gy) || (pol.kind === 'wheat' && this.nearMill(gx, gy)) ? 2 : 1) *
+      (src?.ancient ? 2 : 1);
     this.pouch[pol.kind] += amount;
     this.stats.pollen += amount;
     if (amount > 1) this.stats.honey++;
@@ -722,6 +789,7 @@ export class Sim {
           this.dirty = true;
           this.events.push({ type: 'grew', gx: p.gx, gy: p.gy, kind: p.kind, stage: p.stage });
           if (p.stage === MAX_STAGE) {
+            p.matureAt = this.tick;
             if (p.gen === 0) this.stats.matured++;
             const reward = SEEDS[p.kind].reward;
             // Half the time the seed gives itself back: planting is a choice, not free.
@@ -746,7 +814,9 @@ export class Sim {
         if (p.stage === MAX_STAGE && p.gen === 0 && !SEEDS[p.kind].wild) mature++;
       this.matureCount = mature;
       this.wonders.update();
+      this.paths.update();
       this.hood.update();
+      this.updateAncient();
       this.director.update();
       if (this.challenge) this.checkChallenge();
       else {
@@ -754,9 +824,23 @@ export class Sim {
         this.harbor.update();
         this.seasons.update();
         this.checkReveal();
+        this.shops.update();
+        this.animals.update();
+        this.folk.update();
         this.village.update();
         this.journey.update();
       }
+    }
+  }
+
+  /** Old trees, firs and vines become monumental after many seasons. */
+  private updateAncient() {
+    for (const p of this.plants.values()) {
+      if (p.ancient || p.form || p.stage !== MAX_STAGE || !ANCIENT_KINDS.has(p.kind)) continue;
+      if (p.matureAt === undefined) p.matureAt = this.tick;
+      if (this.tick - p.matureAt < ANCIENT_DAYS * DAY_SECONDS * TICKS_PER_SECOND) continue;
+      p.ancient = true;
+      this.events.push({ type: 'ancient', gx: p.gx, gy: p.gy, kind: p.kind });
     }
   }
 
@@ -951,6 +1035,8 @@ export class Sim {
     // Glowblooms carry far-travelled pollen: sometimes a rare seed.
     if (p.kind === 'lumen' && r < 0.35)
       return (['bell', 'mill', 'lighthouse'] as const)[Math.floor(this.rand() * 3)]!;
+    if (p.ancient && r < 0.1)
+      return (['lighthouse', 'bell', 'mill', 'lumen'] as const)[Math.floor(this.rand() * 4)]!;
     if (p.form === 'grotto' && r < RARE_POLLEN.grottoToRare)
       return (['lighthouse', 'bell', 'ember', 'lumen', 'mistbell'] as const)[
         Math.floor(this.rand() * 5)
@@ -1299,6 +1385,11 @@ export class Sim {
       harbor: this.harbor.save(),
       seasons: this.seasons.save(),
       journey: this.journey.save(),
+      shops: this.shops.save(),
+      projects: this.projects.save(),
+      paths: this.paths.save(),
+      animals: this.animals.save(),
+      folk: this.folk.save(),
       stats: { ...this.stats },
       savedAt: Date.now(),
     };
@@ -1345,6 +1436,15 @@ export class Sim {
     if (raw.v === 3) this.harbor.load(raw.harbor);
     if (raw.v === 3) this.seasons.load(raw.seasons);
     if (raw.v === 3 && raw.stats) this.stats = { ...this.stats, ...raw.stats };
+    const v3 = raw.v === 3 ? raw : null;
+    this.shops.load(v3?.shops);
+    this.projects.load(v3?.projects);
+    this.paths.load(v3?.paths);
+    this.animals.load(v3?.animals);
+    this.folk.load(v3?.folk);
+    // Grown plants from before ages were kept start ageing now.
+    for (const p of this.plants.values())
+      if (p.stage === MAX_STAGE && p.matureAt === undefined) p.matureAt = this.tick;
     this.dirty = true;
     this.refreshForms();
     if (!(raw.v === 3 && this.journey.load(raw.journey))) {

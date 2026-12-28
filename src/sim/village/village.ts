@@ -209,23 +209,29 @@ export class Village {
         this.give(q.reward);
         this.stars += q.stars;
         s.events.push({ type: 'questDone', quest: q });
-        this.nextQuestAt = s.tick + QUEST_GAP * TPS;
+        this.nextQuestAt =
+          s.tick + (s.projects?.done('belltower') ? QUEST_GAP / 2 : QUEST_GAP) * TPS;
       } else if (q.deadline !== undefined && s.tick > q.deadline) {
         this.quests = this.quests.filter((x) => x.id !== q.id);
         s.events.push({ type: 'questExpired', quest: q });
-        this.nextQuestAt = s.tick + QUEST_GAP * TPS;
+        this.nextQuestAt =
+          s.tick + (s.projects?.done('belltower') ? QUEST_GAP / 2 : QUEST_GAP) * TPS;
       }
     }
 
     // A fresh world gets its first quests at once; later ones arrive after a short pause.
-    const slots = slotsFor(this.level);
+    // A finished bell tower calls one more quest, and calls them sooner.
+    const bell = s.projects?.done('belltower') ?? false;
+    const slots = slotsFor(this.level) + (bell ? 1 : 0);
     const firstFill = this.nextId === 1;
     while (this.quests.length < slots && (firstFill || s.tick >= this.nextQuestAt)) {
       const q = this.makeQuest();
       if (!q) break;
       this.quests.push(q);
       s.events.push({ type: 'questNew', quest: q });
-      if (!firstFill) this.nextQuestAt = s.tick + QUEST_GAP * TPS;
+      if (!firstFill)
+        this.nextQuestAt =
+          s.tick + (s.projects?.done('belltower') ? QUEST_GAP / 2 : QUEST_GAP) * TPS;
     }
 
     this.checkAchievements();
