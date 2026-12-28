@@ -49,11 +49,9 @@ describe('harbor', () => {
 
   it('the third land is always a special island', () => {
     const sim = new Sim(createWorld('K7Q2-9XMB'));
-    for (let i = 0; i < 3; i++) {
-      (sim as unknown as { lastRevealTick: number }).lastRevealTick = -Infinity;
-      (sim as unknown as { vitality: () => number }).vitality = () => 1e9;
-      run(sim, 1.1);
-    }
+    for (const k of Object.keys(sim.pouch) as (keyof typeof sim.pouch)[]) sim.pouch[k] = 99;
+    (sim as unknown as { vitality: () => number }).vitality = () => 1e9;
+    for (let i = 0; i < 3; i++) (sim as unknown as { revealNext: () => void }).revealNext();
     expect(sim.reveals).toHaveLength(3);
     expect(SPECIAL_BIOMES).toContain(sim.reveals[2]!.biome);
   });

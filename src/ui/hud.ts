@@ -8,6 +8,7 @@ import { EVENT_KINDS } from '../sim/events/data';
 import { eventTitle, seedName, wishLine } from '../i18n/content';
 import { dataUrlToBlob, offerFile } from './files';
 import { CLOCK, FLAG, HERB, MENU, SHOVEL, STAR } from './icons';
+import { NEED_LEGEND } from './legend';
 import { BOOK, CAMERA, CLOSE, SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN, WISH } from './icons';
 
 export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | { type: 'dig' } | null;
@@ -49,7 +50,28 @@ export interface DailyView {
   playing: boolean;
 }
 
+export type GuideTab = 'lands' | 'houses' | 'unlocks';
+
+export interface GuideView {
+  lands: {
+    title: string;
+    lead: string;
+    foot: string;
+    reqs: { label: string; detail: string; have: number; need: number; done: boolean }[];
+    ready: boolean;
+    none: boolean;
+    found: { name: string; special: boolean }[];
+  };
+  unlocks: {
+    group: string;
+    items: { icon: string; name: string; how: string; done: boolean; progress?: string }[];
+  }[];
+}
+
 export interface Hud {
+  setGuide: (v: GuideView) => void;
+  setLandChip: (label: string | null) => void;
+  openGuide: (tab?: GuideTab) => void;
   setSeasonal: (label: string | null, tone: string) => void;
   setPlaying: (label: string | null) => void;
   setDaily: (v: DailyView | null) => void;
@@ -123,6 +145,9 @@ interface HudOptions {
   onReroll: (id: number) => void;
   /** The herbarium is about to open: refresh its pages. */
   onHerbOpen: () => void;
+  onGuideOpen: () => void;
+  onExplore: () => void;
+  onLand: () => void;
   onBoat: () => void;
   onDaily: () => void;
   onLeaveDaily: () => void;
@@ -153,7 +178,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <span class="vital-text"></span>
     </button>
     </div>
-    <div class="wishes" aria-live="polite"><div class="play-slot"></div><div class="season-slot"></div><div class="boat-slot"></div><div class="wish-list"></div></div>
+    <div class="wishes" aria-live="polite"><div class="play-slot"></div><div class="land-slot"></div><div class="season-slot"></div><div class="boat-slot"></div><div class="wish-list"></div></div>
     <div class="banner" role="status" aria-live="polite"><strong></strong><span></span></div>
     <div class="notes" aria-live="polite"></div>
     <section class="diary" aria-label="${t.diary}" aria-hidden="true">
@@ -175,6 +200,15 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       </nav>
       <div class="q-list pages"></div>
       <div class="q-ach collection" hidden></div>
+    </section>
+    <section class="diary guidesheet" aria-label="${t.guide}" aria-hidden="true">
+      <header><h2>${t.guide}</h2><button class="icon-btn close-guide" aria-label="${t.close}">${CLOSE}</button></header>
+      <nav class="tabs" role="tablist">
+        <button class="tab gtab on" data-gtab="lands" role="tab">${t.guideLands}</button>
+        <button class="tab gtab" data-gtab="houses" role="tab">${t.guideHouses}</button>
+        <button class="tab gtab" data-gtab="unlocks" role="tab">${t.guideUnlocks}</button>
+      </nav>
+      <div class="guide-body pages"></div>
     </section>
     <section class="diary herbsheet" aria-label="${t.herb}" aria-hidden="true">
       <header><h2>${t.herb}</h2><button class="icon-btn close-herb" aria-label="${t.close}">${CLOSE}</button></header>
@@ -208,6 +242,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <button class="icon-btn open-vol" aria-label="${t.settings}" title="${t.settings}" aria-expanded="false">${MENU}</button>
       <div class="vol" role="group" aria-label="${t.settings}">
         <div class="quick">
+          <button class="row-btn open-guide">${BOOK}<span>${t.guide}</span></button>
           <button class="row-btn open-photo">${CAMERA}<span>${t.photo}</span></button>
           <button class="row-btn mute" aria-label="${t.mute}"></button>
         </div>
@@ -425,7 +460,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     }, ms);
   };
   banner.addEventListener('click', () => banner.classList.remove('show'));
-  vitalBtn.addEventListener('click', () => note(t.vitalityHint));
+  vitalBtn.addEventListener('click', () => openGuide(true, 'lands'));
 
   // ---- Wishes ----
   const wishBox = $('.wish-list');
@@ -463,6 +498,9 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     if (b && !b.disabled) opts.onTrade(Number(b.dataset.offer));
   });
   boatSlot.addEventListener('click', () => opts.onBoat());
+  const landSlot = $('.land-slot');
+  let landLabel = '';
+  landSlot.addEventListener('click', () => opts.onLand());
   // ---- Seasonal events and the daily challenge ----
   const seasonSlot = $('.season-slot');
   const playSlot = $('.play-slot');
@@ -665,6 +703,101 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
         )
         .join('')}</div>`;
   };
+  // ---- Guide: lands to explore, what houses want, what unlocks ----
+  const guideSheet = $('.guidesheet');
+  const guideBody = $('.guide-body');
+  let guideTab: GuideTab = 'lands';
+  let guideView: GuideView | null = null;
+  let guideKey = '';
+  const bar = (have: number, need: number) =>
+    `<span class="g-bar"><b style="width:${Math.round((100 * Math.min(have, need)) / Math.max(1, need))}%"></b></span>`;
+  const paintGuide = (force = false) => {
+    const v = guideView;
+    if (!v || !guideSheet.classList.contains('open')) return;
+    const key =
+      guideTab +
+      JSON.stringify(guideTab === 'houses' ? 0 : guideTab === 'lands' ? v.lands : v.unlocks);
+    if (key === guideKey && !force) return;
+    guideKey = key;
+    for (const b of guideSheet.querySelectorAll<HTMLElement>('[data-gtab]'))
+      b.classList.toggle('on', b.dataset.gtab === guideTab);
+    if (guideTab === 'houses') {
+      guideBody.innerHTML = `<p class="g-lead">${esc(t.gHousesLead)}</p>
+        ${NEED_LEGEND.map(
+          (n) => `<article class="quest g-row"><span class="g-icon">${n.icon}</span>
+            <div><h4>${esc(n.title())}</h4><p>${esc(n.text())}</p></div></article>`,
+        ).join('')}
+        <p class="g-lead">${esc(t.gHousesFoot)}</p>`;
+      return;
+    }
+    if (guideTab === 'lands') {
+      const l = v.lands;
+      const rows = l.reqs
+        .map(
+          (
+            r,
+          ) => `<li class="${r.done ? 'done' : ''}"><span class="g-check">${r.done ? '✓' : ''}</span>
+            <div><b>${esc(r.label)}</b>${r.detail ? `<small>${esc(r.detail)}</small>` : ''}${r.need > 1 ? bar(r.have, r.need) : ''}</div></li>`,
+        )
+        .join('');
+      guideBody.innerHTML = l.none
+        ? `<p class="g-lead">${esc(t.gNoLands)}</p>`
+        : `<article class="quest g-next ${l.ready ? 'complete' : ''}">
+            <p class="q-when">${esc(l.title)}</p>
+            <p class="g-lead">${esc(l.lead)}</p>
+            <ul class="g-reqs">${rows}</ul>
+            <button class="pill g-sail" ${l.ready ? '' : 'disabled'}>${esc(l.ready ? t.gSail : t.gNotYet)}</button>
+          </article>
+          <p class="g-lead">${esc(l.foot)}</p>
+          <h3 class="herb-h">${esc(t.gFound)}</h3>
+          <ul class="g-found">${l.found.map((f) => `<li class="${f.special ? 'special' : ''}">${esc(f.name)}</li>`).join('')}</ul>`;
+      return;
+    }
+    guideBody.innerHTML = v.unlocks
+      .map(
+        (g) =>
+          `<h3 class="herb-h">${esc(g.group)}</h3>${g.items
+            .map(
+              (it) => `<article class="quest g-row ${it.done ? 'complete' : 'locked'}">
+              <span class="g-icon">${it.icon}</span>
+              <div><h4>${esc(it.name)} ${it.done ? '<em class="g-ok">✓</em>' : ''}</h4><p>${esc(it.how)}</p>${it.progress ? `<small>${esc(it.progress)}</small>` : ''}</div>
+            </article>`,
+            )
+            .join('')}`,
+      )
+      .join('');
+  };
+  const openGuide = (open: boolean, tab?: GuideTab) => {
+    if (open) closeSheets(guideSheet);
+    if (tab) guideTab = tab;
+    guideSheet.classList.toggle('open', open);
+    guideSheet.setAttribute('aria-hidden', String(!open));
+    if (open) {
+      opts.onGuideOpen();
+      paintGuide(true);
+      intro(guideSheet);
+    }
+  };
+  guideSheet.addEventListener('click', (e) => {
+    const el = e.target as HTMLElement;
+    const tab = el.closest<HTMLElement>('[data-gtab]');
+    if (tab) {
+      guideTab = tab.dataset.gtab as GuideTab;
+      paintGuide(true);
+      intro(guideSheet);
+    }
+    if (el.closest('.g-sail:not([disabled])')) {
+      openGuide(false);
+      opts.onExplore();
+    }
+  });
+  $('.close-guide').addEventListener('click', () => openGuide(false));
+  $('.open-guide').addEventListener('click', () => {
+    volPanel.classList.remove('open');
+    volBtn.setAttribute('aria-expanded', 'false');
+    openGuide(true);
+  });
+
   const openHerb = (open: boolean) => {
     if (open) closeSheets(herbSheet);
     herbSheet.classList.toggle('open', open);
@@ -677,7 +810,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     }
   };
   function closeSheets(except: HTMLElement) {
-    for (const el of [diary, qsheet, herbSheet])
+    for (const el of [diary, qsheet, herbSheet, guideSheet])
       if (el !== except && el.classList.contains('open')) {
         el.classList.remove('open');
         el.setAttribute('aria-hidden', 'true');
@@ -880,6 +1013,13 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       }
     },
     tool: () => tool,
+    setGuide(v) {
+      guideView = v;
+      paintGuide();
+    },
+    openGuide(tab) {
+      openGuide(true, tab);
+    },
     setHerbarium(v) {
       herbView = v;
       const seen = v.pages.filter((p) => p.seen).length;
@@ -1006,6 +1146,13 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
             <p class="q-text">${esc(v.goal)}</p>
             <p class="q-small">${esc(v.seeds)}${v.best !== null ? ` · ${esc(t.dailyBest(v.best))}` : ''}</p>
             <button class="pill" data-daily ${v.playing ? 'disabled' : ''}>${esc(v.best !== null ? t.dailyAgain : t.dailyPlay)}</button></article>`
+        : '';
+    },
+    setLandChip(label) {
+      if ((label ?? '') === landLabel) return;
+      landLabel = label ?? '';
+      landSlot.innerHTML = label
+        ? `<button class="wish land-chip">${WISH}<span>${esc(label)}</span></button>`
         : '';
     },
     setBoat(label) {

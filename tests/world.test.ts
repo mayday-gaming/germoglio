@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { revealThreshold } from '../src/sim/data/progress';
+import { planExpedition } from '../src/sim/expedition';
 import { Sim } from '../src/sim/sim';
 import { generateIsland, isWater, tileAt } from '../src/world/island';
 import {
@@ -71,24 +72,36 @@ describe('new lands', () => {
     ripen(sim);
   };
 
-  it('lifts the fog when the village is lively enough, with gifts', () => {
+  it('opens a new land only when you set sail, after meeting its needs', () => {
     const sim = new Sim(createWorld('K7Q2-9XMB'));
     expect(sim.progress()).toBe(0);
     expect(sim.nextLand()).not.toBeNull();
+    // Not lively enough yet: nothing happens, even with time.
+    expect(sim.explore()).toBe(false);
     grow(sim);
     expect(sim.vitality()).toBeGreaterThanOrEqual(revealThreshold(0));
-    const pouchBefore = { ...sim.pouch };
     run(sim, 2);
+    // Lively enough, but the fog stays until you decide to sail.
+    expect(sim.reveals).toHaveLength(0);
+    expect(sim.drainEvents().some((e) => e.type === 'expeditionReady')).toBe(true);
+    const plan = planExpedition(sim);
+    expect(plan.ready).toBe(true);
+    const pouchBefore = { ...sim.pouch };
+    expect(sim.explore()).toBe(true);
     const ev = sim.drainEvents().find((e) => e.type === 'revealed');
     expect(ev).toBeDefined();
     if (ev?.type !== 'revealed') return;
     expect(sim.island.revealed.size).toBe(2);
     for (const [k, n] of Object.entries(ev.gift))
       expect(sim.pouch[k as keyof typeof sim.pouch]).toBe(
-        pouchBefore[k as keyof typeof sim.pouch] + n,
+        pouchBefore[k as keyof typeof sim.pouch] +
+          n -
+          (plan.supplies[k as keyof typeof plan.supplies] ?? 0),
       );
     expect(sim.reveals).toHaveLength(1);
     expect(sim.nextThreshold()).toBe(revealThreshold(1));
+    // The second land needs a pier to sail from.
+    expect(planExpedition(sim).reqs.map((r) => r.id)).toContain('pier');
   });
 
   it('rebuilds the same world from a save', () => {

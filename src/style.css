@@ -2009,3 +2009,176 @@ button:focus-visible,
 .brand {
   top: max(calc(env(safe-area-inset-top) + 120px), 14%);
 }
+
+/* ---------- Guide: lands, houses legend, unlocks ---------- */
+.guidesheet {
+  z-index: 5;
+}
+.guide-body {
+  overflow-y: auto;
+}
+.g-lead {
+  margin: 10px 2px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: hsl(30, 15%, 32%);
+}
+.g-row {
+  grid-template-columns: 46px 1fr;
+  align-items: center;
+}
+.g-row .g-icon svg {
+  width: 44px;
+  height: 40px;
+}
+.g-row h4 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+.g-row p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: hsl(30, 15%, 32%);
+}
+.g-row small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: hsl(30, 15%, 50%);
+}
+.g-row.locked .g-icon {
+  filter: grayscale(1) opacity(0.45);
+}
+.g-ok {
+  font-style: normal;
+  color: hsl(104, 45%, 38%);
+}
+.g-next {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  background: linear-gradient(135deg, hsla(200, 60%, 94%, 0.95), hsla(48, 80%, 94%, 0.95));
+}
+.g-next .g-lead {
+  margin: 0;
+}
+.g-reqs {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.g-reqs li {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.g-reqs b {
+  display: block;
+  font-size: 14px;
+}
+.g-reqs small {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: hsl(30, 15%, 42%);
+}
+.g-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid hsla(30, 20%, 40%, 0.3);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+.g-reqs li.done .g-check {
+  background: hsl(104, 40%, 46%);
+  border-color: transparent;
+}
+.g-bar {
+  display: block;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: hsla(30, 20%, 40%, 0.15);
+  overflow: hidden;
+}
+.g-bar b {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, hsl(104, 45%, 55%), hsl(60, 80%, 58%));
+  transition: width 0.6s var(--ease);
+}
+.g-sail {
+  justify-self: stretch;
+  min-height: 48px;
+  font-size: 16px;
+  background: hsl(200, 50%, 45%);
+  color: #fff;
+}
+.g-sail:disabled {
+  background: hsla(30, 15%, 50%, 0.3);
+  color: hsl(30, 15%, 40%);
+}
+.g-next.complete .g-sail {
+  animation: pulse-btn 1.8s ease-in-out infinite;
+}
+@keyframes pulse-btn {
+  50% {
+    box-shadow: 0 0 0 8px hsla(200, 60%, 55%, 0.18);
+  }
+}
+.g-found {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.g-found li {
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: hsla(40, 50%, 99%, 0.85);
+  font-size: 13px;
+}
+.g-found li.special {
+  background: hsla(280, 60%, 95%, 0.95);
+}
+.land-slot {
+  display: grid;
+  justify-items: start;
+}
+.land-chip {
+  font-style: normal;
+  font-weight: 600;
+  background: hsla(200, 70%, 94%, 0.95);
+  animation: pulse-btn 1.8s ease-in-out infinite;
+}
+.land-chip svg {
+  width: 18px;
+  height: 18px;
+}
+.diary.intro .g-row,
+.diary.intro .g-next {
+  animation: card-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.vol .quick {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.vol .quick .row-btn {
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  min-height: 56px;
+}
+/* Open panels sit above the top buttons, so their own close button is reachable. */
+.diary.open {
+  z-index: 9;
+}

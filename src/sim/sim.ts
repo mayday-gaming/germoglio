@@ -20,6 +20,7 @@ import { Village, type Quest, type VillageState } from './village/village';
 import { HAPPY_POLLEN, Neighbourhood, type DistrictName, type HoodState } from './neighbourhood';
 import { Seasons, DROUGHT_THIRST, type SeasonalKind, type SeasonsState } from './seasons';
 import { challengeMet, type ChallengeGoal } from './challenge';
+import { planExpedition } from './expedition';
 import { Harbor, type HarborState, type Offer, type Visit } from './harbor';
 import { CRYSTAL_BOOST, Wonders, type Wonder, type WondersState } from './wonders';
 import {
@@ -158,7 +159,8 @@ export type SimEvent =
       stars: number;
       ok: boolean;
     }
-  | { type: 'challengeDone'; left: number };
+  | { type: 'challengeDone'; left: number }
+  | { type: 'expeditionReady' };
 
 export type PlantResult = 'ok' | 'stack' | 'occupied' | 'water' | 'soil' | 'empty' | 'notReady';
 
@@ -246,7 +248,6 @@ const CHALLENGE_SPEED = 2;
 const AUTO_COLLECT = 4;
 /** Beehives double the pollen gathered within this many tiles. */
 const HIVE_RADIUS = 2;
-const REVEAL_GAP = 30; // seconds between two new lands, at least
 const MAX_CAUSEWAY = 60; // how far a bridge may follow shallows toward a distant shore
 /** Old saves used a single 44×44 island: it now sits in the home chunk. */
 const OLD_SIZE = 44;
@@ -301,7 +302,6 @@ export class Sim {
 
   /** Lands that appeared, in order. */
   reveals: Reveal[] = [];
-  private lastRevealTick = -Infinity;
   /** Events, wishes and the diary. */
   director: Director;
   /** Quests, stars, level and achievements. */
@@ -1135,10 +1135,32 @@ export class Sim {
     return best;
   }
 
+  /** Tell the player once when an expedition becomes possible. */
   private checkReveal() {
-    // One land at a time: give each new island its moment.
-    if (this.tick - this.lastRevealTick < REVEAL_GAP * TICKS_PER_SECOND) return;
-    if (this.vitality() < this.nextThreshold()) return;
+    const ready = planExpedition(this).ready;
+    if (ready && !this.expeditionReady) this.events.push({ type: 'expeditionReady' });
+    this.expeditionReady = ready;
+  }
+
+  /** True if the fog still hides another land. */
+  nextLandAvailable() {
+    return !!this.nextLand();
+  }
+
+  /**
+   * Set sail: spend the supplies and reveal the next land. Only when every
+   * requirement of the plan is met (see expedition.ts).
+   */
+  explore() {
+    const plan = planExpedition(this);
+    if (!plan.ready) return false;
+    for (const [k, n] of Object.entries(plan.supplies)) this.pouch[k as SeedKind] -= n!;
+    this.revealNext();
+    this.expeditionReady = false;
+    return true;
+  }
+
+  private revealNext() {
     const land = this.nextLand();
     if (!land) return;
     const parentBiome = this.island.revealed.get(chunkKey(...land.parent)) ?? 'home';
@@ -1151,8 +1173,10 @@ export class Sim {
       { key: chunkKey(land.cx, land.cy), biome, parent: chunkKey(...land.parent) },
       true,
     );
-    this.lastRevealTick = this.tick;
   }
+
+  /** Whether the last check found an expedition ready (for the HUD chip). */
+  expeditionReady = false;
 
   private applyReveal(r: Reveal, gifts: boolean) {
     const [cx, cy] = chunkXY(r.key);

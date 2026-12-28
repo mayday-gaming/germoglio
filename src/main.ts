@@ -14,6 +14,7 @@ import {
   wonderRiddle,
 } from './i18n/herb';
 import { districtName, hoodText } from './i18n/hood';
+import { guideView } from './guide';
 import { herbThumb } from './render/thumbs';
 import { challengeText, seasonalChip, seasonalNews } from './i18n/seasonal';
 import { challengeProgress, startChallenge, todaysChallenge } from './sim/challenge';
@@ -124,6 +125,14 @@ const hud = createHud(document.getElementById('hud')!, {
     if (on) hud.hideInspect();
   },
   onHerbOpen: () => hud.setHerbarium(herbView()),
+  onGuideOpen: () => hud.setGuide(guideView(sim)),
+  onExplore: () => {
+    if (sim.explore()) {
+      hud.toast(t.sailed);
+      hud.setPouch(sim.pouch);
+    }
+  },
+  onLand: () => hud.openGuide('lands'),
   onBoat: () => {
     const v = tradeView();
     if (v) hud.showTrade(v);
@@ -673,6 +682,8 @@ startLoop({
           hud.announce(t.dailyDone, t.dailyScore(e.left, best));
           audio.happening('legendary');
           sim.director.force('fireworks');
+        } else if (e.type === 'expeditionReady') {
+          audio.happening('rare');
         } else if (e.type === 'boatArrived') {
           hud.caption(t.boatArrived(boatName(e.visit.boat)));
           audio.happening('rare');
@@ -783,6 +794,8 @@ startLoop({
         hud.setBoat(label);
       }
       hud.updateTrade(tradeView());
+      hud.setLandChip(!sim.challenge && sim.expeditionReady ? t.expeditionReady : null);
+      hud.setGuide(guideView(sim));
       const sa = sim.seasons.active;
       hud.setSeasonal(
         sa ? seasonalChip(sa, sa.kind === 'festival' ? sim.seasons.lights() : 0) : null,
