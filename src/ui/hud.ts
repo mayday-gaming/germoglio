@@ -23,7 +23,7 @@ import {
 import { paintTown, type TownTab, type TownView } from './villagesheet';
 import { vt } from '../i18n/village';
 import { NEED_LEGEND } from './legend';
-import { INTRO_SCENES } from './intro';
+import { INTRO_OPENING, INTRO_SCENES } from './intro';
 import { BOOK, CAMERA, CLOSE, SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN, WISH } from './icons';
 
 export type Tool =
@@ -191,6 +191,11 @@ interface HudOptions {
   onWish: (wish: Wish) => void;
   onPhotoMode: (on: boolean) => void;
   onPlan: (on: boolean) => void;
+  /** The intro: title shown, entered (tap), each captioned beat, and the end. */
+  onIntroOpen: () => void;
+  onIntroEnter: () => void;
+  onIntroBeat: (i: number) => void;
+  onIntroEnd: () => void;
   onVillageOpen: () => void;
   onStartProject: (id: string) => void;
   onDonate: () => void;
@@ -310,11 +315,20 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       </div>
       <div class="m-confetti"></div>
     </div>
-    <div class="intro-film" aria-hidden="true">
-      <div class="i-stage"></div>
-      <p class="i-text"></p>
-      <div class="i-dots"></div>
-      <div class="i-buttons"><button class="pill i-skip">${t.skip}</button><button class="pill i-next">${t.next}</button></div>
+    <div class="film" aria-hidden="true">
+      <div class="f-open">
+        <div class="f-sky"></div>
+        <div class="f-stars">${Array.from({ length: 28 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--y:${(i * 53) % 62}%;--d:${(i % 7) * 0.4}s"></i>`).join('')}</div>
+        <div class="f-pollen">${Array.from({ length: 18 }, (_, i) => `<i style="--x:${(i * 29 + 7) % 100}%;--d:${(i % 9) * 0.7}s;--s:${0.6 + (i % 4) * 0.25}"></i>`).join('')}</div>
+        ${INTRO_OPENING}
+        <h1 class="f-name">${[...'Germoglio'].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('')}</h1>
+        <p class="f-tag">${t.tagline}</p>
+        <button class="f-enter">${t.enter}</button>
+      </div>
+      <i class="f-bar top"></i><i class="f-bar bottom"></i>
+      <div class="f-caption"><div class="f-art"></div><p class="f-text"></p></div>
+      <div class="f-progress"><b></b></div>
+      <button class="f-skip">${t.skip}</button>
     </div>
     <div class="flash"></div>
     <div class="view-btns">
@@ -951,49 +965,96 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   };
   momentEl.addEventListener('click', closeMoment);
 
-  // ---- Intro: a few illustrated scenes for a brand-new island ----
-  const introEl = $('.intro-film');
-  const introStage = introEl.querySelector('.i-stage')!;
-  const introText = introEl.querySelector('.i-text')!;
-  const introDots = introEl.querySelector('.i-dots')!;
-  let introStep = 0;
+  // ---- Intro: an opening title, then a flight over the island with captions ----
+  const film = $('.film');
+  const filmArt = film.querySelector<HTMLElement>('.f-art')!;
+  const filmText = film.querySelector<HTMLElement>('.f-text')!;
+  const filmBar = film.querySelector<HTMLElement>('.f-progress b')!;
+  const BEAT = 7000;
+  let beat = -1;
+  let beatTimer = 0;
   let introDone: (() => void) | null = null;
-  const showScene = () => {
-    const sc = INTRO_SCENES[introStep]!;
-    introStage.innerHTML = sc.art;
-    introText.textContent = sc.text();
-    introDots.innerHTML = INTRO_SCENES.map(
-      (_, i) => `<i class="${i === introStep ? 'on' : ''}"></i>`,
-    ).join('');
-    introEl.querySelector('.i-next')!.textContent =
-      introStep === INTRO_SCENES.length - 1 ? t.start : t.next;
-    introEl.classList.remove('scene');
-    void (introEl as HTMLElement).offsetWidth;
-    introEl.classList.add('scene');
+  const showBeat = () => {
+    const sc = INTRO_SCENES[beat]!;
+    filmArt.innerHTML = sc.art;
+    filmText.textContent = sc.text();
+    film.classList.remove('beat');
+    void film.offsetWidth;
+    film.classList.add('beat');
+    filmBar.style.animation = 'none';
+    void filmBar.offsetWidth;
+    filmBar.style.animation = '';
+    opts.onIntroBeat(beat);
+    clearTimeout(beatTimer);
+    beatTimer = window.setTimeout(nextBeat, BEAT);
+  };
+  const nextBeat = () => {
+    if (beat < 0) return;
+    if (beat >= INTRO_SCENES.length - 1) endIntro();
+    else {
+      beat++;
+      showBeat();
+    }
+  };
+  const enter = () => {
+    if (!film.classList.contains('opening')) return;
+    film.classList.remove('opening');
+    film.classList.add('flight');
+    root.classList.add('cinema');
+    opts.onIntroEnter();
+    beat = 0;
+    showBeat();
   };
   const endIntro = () => {
-    introEl.classList.remove('show');
-    introEl.setAttribute('aria-hidden', 'true');
+    clearTimeout(beatTimer);
+    beat = -1;
+    film.classList.remove('flight', 'opening', 'beat');
+    film.classList.add('closing');
+    root.classList.remove('cinema');
+    setTimeout(() => {
+      film.classList.remove('show', 'closing');
+      film.setAttribute('aria-hidden', 'true');
+    }, 900);
     const d = introDone;
     introDone = null;
+    opts.onIntroEnd();
     d?.();
   };
-  introEl.querySelector('.i-next')!.addEventListener('click', () => {
-    if (introStep >= INTRO_SCENES.length - 1) endIntro();
-    else {
-      introStep++;
-      showScene();
-    }
+  film.querySelector('.f-enter')!.addEventListener('click', (e) => {
+    e.stopPropagation();
+    enter();
   });
-  introEl.querySelector('.i-skip')!.addEventListener('click', endIntro);
+  film.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('.f-skip')) return;
+    if (film.classList.contains('opening')) {
+      // A tap during the opening jumps to its end, a second one enters.
+      if (!film.classList.contains('ready')) film.classList.add('ready', 'hurry');
+      else enter();
+      return;
+    }
+    nextBeat();
+  });
+  film.querySelector('.f-skip')!.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (film.classList.contains('opening')) opts.onIntroEnter();
+    endIntro();
+  });
   function playIntro(done: () => void) {
     clearTimeout(brandTimer);
     brand.classList.add('gone');
-    introStep = 0;
+    closeSheets(film);
     introDone = done;
-    showScene();
-    introEl.classList.add('show');
-    introEl.setAttribute('aria-hidden', 'false');
+    beat = -1;
+    film.classList.remove('flight', 'closing', 'beat', 'ready', 'hurry');
+    void film.offsetWidth;
+    // The night comes down at once, without a fade, so the island is not glimpsed first.
+    film.classList.add('instant', 'show', 'opening');
+    void film.offsetWidth;
+    requestAnimationFrame(() => film.classList.remove('instant'));
+    film.setAttribute('aria-hidden', 'false');
+    opts.onIntroOpen();
+    // The tap-to-enter appears once the title has grown.
+    setTimeout(() => film.classList.add('ready'), 4600);
   }
   $('.replay-intro').addEventListener('click', () => {
     volPanel.classList.remove('open');

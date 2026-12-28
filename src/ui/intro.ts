@@ -115,3 +115,35 @@ export const INTRO_SCENES: { art: string; text: () => string }[] = [
       }),
   },
 ];
+
+/**
+ * The opening shot: a seed of light falls from the night onto a small floating
+ * island, a sprout unfolds and the dawn breaks. Moved by CSS (style.css, "Film").
+ */
+export const INTRO_OPENING = `<svg class="f-scene" viewBox="0 0 400 300" aria-hidden="true">
+  <defs>
+    <radialGradient id="f-glow"><stop offset="0" stop-color="#fff7d6"/><stop offset=".35" stop-color="#ffe9a8" stop-opacity=".7"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="f-earth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a6a4a"/><stop offset="1" stop-color="#4e3a2c"/></linearGradient>
+    <linearGradient id="f-earth2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#735638"/><stop offset="1" stop-color="#3c2c22"/></linearGradient>
+  </defs>
+  <g class="f-isle">
+    <ellipse cx="200" cy="262" rx="70" ry="10" fill="#000" opacity=".18"/>
+    <path d="M120 200 L200 240 L200 258 Q186 292 166 270 Q150 262 140 244 L120 214Z" fill="url(#f-earth)"/>
+    <path d="M200 240 L280 200 L280 214 Q262 250 236 262 Q218 280 200 258Z" fill="url(#f-earth2)"/>
+    <path d="M120 200 L200 160 L280 200 L200 240Z" fill="#8fc46e"/>
+    <path d="M120 200 L200 160 L280 200 L200 240Z" fill="url(#f-glow)" class="f-lit" opacity="0"/>
+    <path d="M124 201 L200 163 L276 201" fill="none" stroke="#b7e09a" stroke-width="2" stroke-linecap="round"/>
+    <path d="M120 200 L200 240 L280 200" fill="none" stroke="#6f9f55" stroke-width="1.5"/>
+    <g fill="#5e8f45" opacity=".8"><rect x="150" y="196" width="1.6" height="5"/><rect x="236" y="204" width="1.6" height="5"/><rect x="176" y="214" width="1.6" height="5"/><rect x="222" y="184" width="1.6" height="5"/></g>
+    <g class="f-flowers"><circle cx="160" cy="206" r="2.4" fill="#f6c6d8"/><circle cx="242" cy="196" r="2.4" fill="#fff1a8"/><circle cx="214" cy="222" r="2.2" fill="#c9d8ff"/></g>
+  </g>
+  <g class="f-sprout">
+    <path class="f-stem" d="M200 200 C200 186 196 176 200 160 C203 150 202 142 204 134" fill="none" stroke="#4f8a3a" stroke-width="4" stroke-linecap="round"/>
+    <path class="f-leaf l" d="M200 166 C186 160 176 150 172 138 C186 138 198 148 200 166Z" fill="#7cc35c"/>
+    <path class="f-leaf r" d="M202 152 C214 142 228 140 238 132 C234 148 220 156 202 152Z" fill="#8fd26a"/>
+    <circle class="f-bud" cx="204" cy="132" r="5" fill="#ffd9e6"/>
+  </g>
+  <g class="f-seed"><circle cx="200" cy="0" r="22" fill="url(#f-glow)"/><circle cx="200" cy="0" r="5" fill="#fff8de"/></g>
+  <circle class="f-burst" cx="200" cy="198" r="10" fill="none" stroke="#fff3c4" stroke-width="3"/>
+  <circle class="f-burst b2" cx="200" cy="198" r="10" fill="none" stroke="#fff3c4" stroke-width="2"/>
+</svg>`;

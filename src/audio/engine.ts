@@ -1030,6 +1030,33 @@ export class AudioEngine {
     );
   }
 
+  /** The intro's opening: a slow rising arpeggio over a long pad, then a bell. */
+  introSwell() {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime + 0.05;
+    const base = this.style.tonic + 12;
+    this.pad(
+      this.chord.map((n) => n),
+      t,
+      7,
+    );
+    [0, 2, 4, 7, 9, 11, 14].forEach((d, i) =>
+      this.voice('celesta', this.degree(d, base), t + 0.3 + i * 0.22, 0.05, this.sfxBus, 1.4, true),
+    );
+    this.bell(t + 2, 0.7);
+  }
+
+  /** A soft two-note chime for each captioned shot of the intro. */
+  introBeat(i: number) {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const base = this.style.tonic + 12;
+    this.voice('harp', this.degree(i * 2, base), t, 0.05, this.sfxBus, 1, true);
+    this.voice('harp', this.degree(i * 2 + 4, base), t + 0.18, 0.045, this.sfxBus, 1, true);
+  }
+
   /** A small musical signature for world events, richer for rarer ones. */
   happening(rarity: 'common' | 'unusual' | 'rare' | 'legendary') {
     const ctx = this.ready();

@@ -58,7 +58,8 @@ import { achievementText, levelTitle, questText } from './i18n/quests';
 import { ACHIEVEMENTS, starsForLevel } from './sim/village/data';
 import type { HerbView, TradeView, VillageView } from './ui/hud';
 import { createHud, type Inspect } from './ui/hud';
-import { createWorld } from './world/world';
+import { CHUNK, createWorld, HOME } from './world/world';
+import { isoX, isoY } from './render/iso';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new Renderer(canvas);
@@ -167,6 +168,37 @@ const hud = createHud(document.getElementById('hud')!, {
       hud.setPouch(sim.pouch);
       refreshTown();
     }
+  },
+  onIntroOpen: () => undefined,
+  onIntroEnter: () => {
+    audio.unlock();
+    audio.introSwell();
+    // Start high above the island and fly down slowly.
+    const cam = renderer.camera;
+    cam.zoomEase = 0.9;
+    cam.glideEase = 0.45;
+    const c = HOME * CHUNK + CHUNK / 2;
+    cam.jumpTo(isoX(c, c), isoY(c, c, 1));
+    cam.setZoomAt(0.42, cam.viewW / 2, cam.viewH / 2);
+    cam.jumpTo(isoX(c, c), isoY(c, c, 1));
+  },
+  onIntroBeat: (i) => {
+    audio.introBeat(i);
+    const shot = INTRO_FLIGHT[i] ?? INTRO_FLIGHT[0]!;
+    const c = HOME * CHUNK + CHUNK / 2;
+    renderer.camera.glideTo(isoX(c + shot[0], c + shot[1]), isoY(c + shot[0], c + shot[1], 1));
+    renderer.camera.zoomFree(shot[2]);
+  },
+  onIntroEnd: () => {
+    const cam = renderer.camera;
+    const c = HOME * CHUNK + CHUNK / 2;
+    cam.glideTo(isoX(c, c), isoY(c, c, 1));
+    cam.zoomFree(1.1);
+    // Back to the usual quick camera once it has landed.
+    window.setTimeout(() => {
+      cam.zoomEase = 10;
+      cam.glideEase = 1.2;
+    }, 2600);
   },
   onPlan: (on) => {
     renderer.plan = on;
@@ -291,7 +323,7 @@ else
   window.setTimeout(() => {
     hud.dismissHint();
     hud.playIntro(() => undefined);
-  }, 900);
+  }, 250);
 // Debug only: `?day=13&hour=21` jumps the clock (day 1-4 spring, 5-8 summer, 9-12 autumn, 13-16 winter).
 if (params.has('day') || params.has('hour')) {
   sim.tick = tickFor(Number(params.get('day')) || 1, (Number(params.get('hour')) || 9) / 24);
@@ -342,6 +374,16 @@ const boatName = (n: number) => t.boatNames[n % t.boatNames.length]!;
 /** Icon and name of a seed or a good. */
 const itemIcon = (k: Item) => (isGood(k) ? GOOD_ICON[k] : SEED_ICON[k]);
 const itemName = (k: Item) => (isGood(k) ? goodName(k) : seedName(k));
+
+/** The intro's flight: grid offsets from the home island's centre and a zoom for each shot. */
+const INTRO_FLIGHT: [number, number, number][] = [
+  [0, 0, 0.62],
+  [-5, 4, 1.05],
+  [5, 3, 1.35],
+  [4, -5, 1.15],
+  [-4, -4, 1.45],
+  [0, 1, 0.85],
+];
 
 function townView(): TownView {
   const s = sim;

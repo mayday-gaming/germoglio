@@ -16,6 +16,9 @@ export class Camera {
   y = 0;
   zoom = 1;
   targetZoom = 1;
+  /** How quickly zoom and glides settle: lower is slower and smoother (the intro flies slowly). */
+  zoomEase = 10;
+  glideEase = 1.2;
   vx = 0;
   vy = 0;
   dragging = false;
@@ -63,6 +66,12 @@ export class Camera {
     this.anchor = { sx, sy, wx: w.x, wy: w.y };
   }
 
+  /** Ease zoom toward `z` around the screen centre, leaving any glide free to move. */
+  zoomFree(z: number) {
+    this.targetZoom = this.clampZoom(z);
+    this.anchor = null;
+  }
+
   /** Immediate zoom (pinch), anchored at (sx, sy). */
   setZoomAt(z: number, sx: number, sy: number) {
     const w = this.screenToWorld(sx, sy);
@@ -82,7 +91,7 @@ export class Camera {
     // Zoom easing.
     const dz = this.targetZoom - this.zoom;
     if (Math.abs(dz) > 0.0005) {
-      this.zoom += dz * damp(10, dt);
+      this.zoom += dz * damp(this.zoomEase, dt);
       this.zoomStill = 0;
       if (this.anchor) {
         const a = this.anchor;
@@ -97,7 +106,7 @@ export class Camera {
 
     if (this.dragging) this.glide = null;
     if (this.glide && !this.dragging) {
-      const k = damp(1.2, dt);
+      const k = damp(this.glideEase, dt);
       this.x += (this.glide.x - this.x) * k;
       this.y += (this.glide.y - this.y) * k;
       if (Math.hypot(this.glide.x - this.x, this.glide.y - this.y) < 2) this.glide = null;
