@@ -101,7 +101,11 @@ export class Seasons {
       const light =
         (p.kind === 'glass' && p.stage >= 2) ||
         p.form === 'beacon' ||
-        ((p.kind === 'ember' || p.kind === 'lumen') && p.stage >= 2) ||
+        ((p.kind === 'ember' ||
+          p.kind === 'lumen' ||
+          p.kind === 'mushroom' ||
+          p.kind === 'observatory') &&
+          p.stage >= 2) ||
         (p.kind === 'lighthouse' && p.stage === MAX_STAGE);
       if (light && houses.some((h) => Math.abs(h.gx - p.gx) <= 3 && Math.abs(h.gy - p.gy) <= 3))
         n++;

@@ -1,3 +1,4 @@
+import { landStage } from '../src/sim/journey';
 import { describe, expect, it } from 'vitest';
 import { revealThreshold } from '../src/sim/data/progress';
 import { planExpedition } from '../src/sim/expedition';
@@ -76,6 +77,9 @@ describe('new lands', () => {
     const sim = new Sim(createWorld('K7Q2-9XMB'));
     expect(sim.progress()).toBe(0);
     expect(sim.nextLand()).not.toBeNull();
+    // The journey must have reached the stage of the first land.
+    expect(planExpedition(sim).reqs[0]!.id).toBe('stage');
+    sim.journey.stage = landStage(0);
     // Not lively enough yet: nothing happens, even with time.
     expect(sim.explore()).toBe(false);
     grow(sim);

@@ -1,4 +1,5 @@
 import { BASE_SEEDS, MAX_STAGE, type SeedKind } from './data/seeds';
+import { landStage } from './journey';
 import type { Sim } from './sim';
 
 /**
@@ -13,7 +14,7 @@ import type { Sim } from './sim';
  */
 
 export interface Requirement {
-  id: 'life' | 'supplies' | 'pier' | 'beacon';
+  id: 'life' | 'supplies' | 'pier' | 'beacon' | 'stage';
   done: boolean;
   /** Progress for bars: [have, need]. */
   have: number;
@@ -34,7 +35,7 @@ export interface ExpeditionPlan {
 export function suppliesFor(index: number, seed: number): Partial<Record<SeedKind, number>> {
   const a = BASE_SEEDS[(index * 2 + seed) % BASE_SEEDS.length]!;
   const b = BASE_SEEDS[(index * 2 + 1 + seed) % BASE_SEEDS.length]!;
-  const n = 2 + index;
+  const n = 3 + index * 2;
   return a === b ? { [a]: n * 2 } : { [a]: n, [b]: n };
 }
 
@@ -44,9 +45,17 @@ export function planExpedition(s: Sim): ExpeditionPlan {
   const supplies = suppliesFor(index, s.seed % 7);
   const life = Math.floor(s.vitality());
   const need = s.nextThreshold();
-  const reqs: Requirement[] = [
-    { id: 'life', done: life >= need, have: Math.min(life, need), need },
-  ];
+  // The journey leads the way: each land opens at its stage.
+  const atStage = landStage(index);
+  const reqs: Requirement[] = [];
+  if (atStage > 0)
+    reqs.push({
+      id: 'stage',
+      done: s.journey.stage >= atStage,
+      have: Math.min(s.journey.stage + 1, atStage + 1),
+      need: atStage + 1,
+    });
+  reqs.push({ id: 'life', done: life >= need, have: Math.min(life, need), need });
   const supNeed = Object.values(supplies).reduce((a, b) => a + (b ?? 0), 0);
   const supHave = Object.entries(supplies).reduce(
     (a, [k, n]) => a + Math.min(s.pouch[k as SeedKind], n ?? 0),

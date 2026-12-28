@@ -2,7 +2,7 @@ import { hash2 } from '../../core/rng';
 import { SPECIAL_BIOMES, type Biome } from '../../world/biomes';
 import { CHUNK, chunkKey, frontier } from '../../world/world';
 import { DAY_SECONDS, TICKS_PER_SECOND } from '../clock';
-import { BASE_SEEDS, LEVEL_UNLOCKS, MAX_STAGE, SEEDS, type SeedKind } from '../data/seeds';
+import { BASE_SEEDS, MAX_STAGE, SEEDS, type SeedKind } from '../data/seeds';
 import type { Plant, Sim } from '../sim';
 import { HERB_PAGES, WONDER_ORDER } from '../wonders';
 import {
@@ -49,7 +49,7 @@ export interface VillageState {
 }
 
 const TPS = TICKS_PER_SECOND;
-const QUEST_GAP = 20; // seconds before a new quest fills an empty slot
+const QUEST_GAP = 45; // seconds before a new quest fills an empty slot
 
 export class Village {
   quests: Quest[] = [];
@@ -229,13 +229,12 @@ export class Village {
     }
 
     this.checkAchievements();
-    this.checkUnlocks();
 
     while (this.stars >= starsForLevel(this.level)) {
       this.stars -= starsForLevel(this.level);
       this.level++;
       const gift: Partial<Record<SeedKind, number>> = {};
-      for (let i = 0; i < 2 + this.level; i++) {
+      for (let i = 0; i < 2 + Math.floor(this.level / 2); i++) {
         const k = this.pick(BASE_SEEDS);
         gift[k] = (gift[k] ?? 0) + 1;
       }
@@ -243,23 +242,9 @@ export class Village {
         const rare = this.pick(['bell', 'mill', 'lighthouse'] as const);
         gift[rare] = (gift[rare] ?? 0) + 1;
       }
-      for (const u of LEVEL_UNLOCKS)
-        if (u.level === this.level) gift[u.kind] = (gift[u.kind] ?? 0) + u.gift;
       this.give(gift);
       s.events.push({ type: 'levelUp', level: this.level, gift });
     }
-  }
-
-  /** Worlds saved before new seeds existed still get them for the levels already reached. */
-  private checkUnlocks() {
-    const s = this.sim;
-    for (const u of LEVEL_UNLOCKS)
-      if (this.level >= u.level && !s.discovered.has(u.kind)) this.give({ [u.kind]: u.gift });
-  }
-
-  /** Seeds unlocked by a level that the village has not reached yet. */
-  static lockedAt(level: number): SeedKind[] {
-    return LEVEL_UNLOCKS.filter((u) => u.level > level).map((u) => u.kind);
   }
 
   private give(gift: Partial<Record<SeedKind, number>>) {

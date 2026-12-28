@@ -159,6 +159,10 @@ export const HERB_FORMS: FormId[] = [
   'beacon',
   'treehouse',
   'park',
+  'pergola',
+  'grotto',
+  'marsh',
+  'chalet',
 ];
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
 

@@ -16,6 +16,7 @@ import {
 } from './forms';
 import { hsl } from './palette';
 import { box, circle, ellipse, P, patch, pyramid } from './shapes';
+import { chaletStage, grotto, pergolaFrame, reedClump } from './garden';
 
 /**
  * Shapes born from combinations. `formFor` decides which drawing a plant
@@ -298,6 +299,38 @@ const park: Form = (ctx, f) => {
   ctx.fillRect(be.x + 3, be.y - 4, 1, 4);
 };
 
+/** A grown house with a vine arbour leaning on its front. */
+const pergola: Form = (ctx, f) => {
+  FORMS.wood[MAX_STAGE]!(ctx, f);
+  ctx.save();
+  const p = P(0.3, 0.3);
+  ctx.translate(p.x, p.y);
+  ctx.scale(0.6, 0.6);
+  pergolaFrame(ctx, f, 10, 5, 20);
+  ctx.restore();
+};
+
+/** A pond fringed with reeds: a clump behind, one in front. */
+const marsh: Form = (ctx, f) => {
+  const back = P(-0.3, -0.3);
+  ctx.save();
+  ctx.translate(back.x, back.y);
+  reedClump(ctx, f, 10, 18, 4, 0.16);
+  ctx.restore();
+  FORMS.water[MAX_STAGE]!(ctx, f);
+  for (const [u, v] of [
+    [0.34, -0.1],
+    [-0.1, 0.36],
+  ] as const) {
+    const p = P(u, v);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    reedClump(ctx, f, 6, 14, 2, 0.1);
+    ctx.restore();
+  }
+};
+
+const CHALET = [0, 1, 2, 3].map(chaletStage);
 const TREEHOUSE = [0, 1, 2, 3].map(treehouseStage);
 const BRIDGE = [0, 1, 2, 3].map(bridgeStage);
 const BEACON = [0, 1, 2, 3].map(beaconStage);
@@ -313,6 +346,17 @@ export function formFor(p: Plant, stage = p.stage): Form {
       return STONEHOUSE[stage]!;
     case 'treehouse':
       return TREEHOUSE[stage]!;
+    case 'chalet':
+      return CHALET[stage]!;
+    case 'pergola':
+      if (stage === MAX_STAGE) return pergola;
+      break;
+    case 'grotto':
+      if (stage === MAX_STAGE) return grotto;
+      break;
+    case 'marsh':
+      if (stage === MAX_STAGE) return marsh;
+      break;
     case 'park':
       if (stage === MAX_STAGE) return park;
       break;
@@ -331,6 +375,8 @@ export function heightOf(p: Plant, stage = p.stage) {
   if (p.form === 'stonehouse') return PLINTH_H + FORM_HEIGHT.wood[stage]!;
   if (p.form === 'bridge') return 14;
   if (p.form === 'treehouse') return 46;
+  if (p.form === 'chalet') return 46;
+  if (p.form === 'grotto' && stage === MAX_STAGE) return 28;
   if (p.form === 'arch' && stage === MAX_STAGE) return 50;
   return FORM_HEIGHT[p.kind][stage]!;
 }

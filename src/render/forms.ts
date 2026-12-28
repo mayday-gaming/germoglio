@@ -2,6 +2,17 @@ import type { Season } from '../sim/clock';
 import type { SeedKind } from '../sim/data/seeds';
 import { hsl } from './palette';
 import { box, circle, ellipse, faceRect, P, patch, pyramid, type Hsl } from './shapes';
+import {
+  GARDEN_HEIGHT,
+  mushroom,
+  observatory,
+  pine,
+  pumpkin,
+  reed,
+  shell,
+  vine,
+  wheat,
+} from './garden';
 
 /** Everything a form needs to draw itself, around the tile centre (0, 0). */
 export interface FormCtx {
@@ -1073,6 +1084,14 @@ export const FORMS: Record<SeedKind, Form[]> = {
   ember,
   lumen,
   mistbell,
+  wheat,
+  vine,
+  pumpkin,
+  reed,
+  mushroom,
+  shell,
+  pine,
+  observatory,
   bramble,
 };
 
@@ -1092,5 +1111,6 @@ export const FORM_HEIGHT: Record<SeedKind, number[]> = {
   ember: [6, 8, 10, 24],
   lumen: [12, 10, 14, 18],
   mistbell: [12, 8, 11, 14],
+  ...GARDEN_HEIGHT,
   bramble: [6, 9, 12, 14],
 };

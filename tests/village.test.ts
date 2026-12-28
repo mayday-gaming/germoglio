@@ -158,21 +158,6 @@ describe('quests and levels', () => {
 });
 
 describe('new seeds and combinations', () => {
-  it('unlocks the tree at level 2 and keeps old saves in step', () => {
-    const sim = new Sim(createWorld('K7Q2-9XMB'));
-    expect(sim.discovered.has('tree')).toBe(false);
-    sim.village.stars = starsForLevel(1);
-    run(sim, 1.1);
-    expect(sim.village.level).toBe(2);
-    expect(sim.discovered.has('tree')).toBe(true);
-    expect(sim.pouch.tree).toBeGreaterThanOrEqual(3);
-    // A save from before the new seeds, already at level 5.
-    const old = new Sim(createWorld('K7Q2-9XMB'));
-    old.village.level = 5;
-    run(old, 1.1);
-    for (const k of ['tree', 'flowers', 'hive'] as const) expect(old.discovered.has(k)).toBe(true);
-  });
-
   it('turns wood on a great tree into a treehouse', () => {
     const sim = new Sim(createWorld('K7Q2-9XMB'));
     rich(sim);

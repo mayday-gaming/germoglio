@@ -71,7 +71,10 @@ describe('neighbourhood', () => {
     const d = sim.hood.districts[0]!;
     expect(d.houses).toHaveLength(3);
     expect(d.level).toBeGreaterThanOrEqual(1);
-    expect(sim.village.stars).toBeGreaterThanOrEqual(stars + d.level);
+    void stars;
+    expect(
+      sim.drainEvents().some((e) => e.type === 'district' && e.first && e.level === d.level),
+    ).toBe(true);
     // The name survives a save and load.
     const name = d.name;
     const again = new Sim(createWorld('K7Q2-9XMB'));

@@ -45,9 +45,22 @@ export interface HoodState {
 
 /** Pollen comes this much sooner from a happy house. */
 export const HAPPY_POLLEN = 0.7;
+/** Plants that count as greenery for a house. */
+const GREEN = new Set<SeedKind>([
+  'moss',
+  'tree',
+  'flowers',
+  'wheat',
+  'vine',
+  'pumpkin',
+  'reed',
+  'mushroom',
+  'pine',
+]);
 const DISTRICT_LINK = 2;
 const DISTRICT_MIN = 3;
 const FEATURES: SeedKind[] = [
+  'observatory',
   'lighthouse',
   'bell',
   'mill',
@@ -56,6 +69,10 @@ const FEATURES: SeedKind[] = [
   'glass',
   'flowers',
   'tree',
+  'wheat',
+  'vine',
+  'pine',
+  'mushroom',
   'moss',
   'stone',
 ];
@@ -98,12 +115,10 @@ export class Neighbourhood {
       case 'green':
         return (
           p.form === 'greenroof' ||
+          p.form === 'pergola' ||
+          p.form === 'chalet' ||
           p.form === 'treehouse' ||
-          this.near(
-            p,
-            2,
-            (n) => (n.kind === 'moss' || n.kind === 'tree' || n.kind === 'flowers') && n.stage >= 2,
-          )
+          this.near(p, 2, (n) => GREEN.has(n.kind) && n.stage >= 2)
         );
       case 'light':
         return this.near(
@@ -111,7 +126,8 @@ export class Neighbourhood {
           3,
           (n) =>
             (n.kind === 'glass' && n.stage >= 2) ||
-            ((n.kind === 'ember' || n.kind === 'lumen') && n.stage >= 2) ||
+            ((n.kind === 'ember' || n.kind === 'lumen' || n.kind === 'mushroom') && n.stage >= 2) ||
+            (n.kind === 'observatory' && n.stage >= 2) ||
             n.form === 'beacon' ||
             (n.kind === 'lighthouse' && n.stage === MAX_STAGE),
         );

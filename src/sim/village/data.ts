@@ -210,7 +210,11 @@ export const TIMED_CHANCE = 0.3;
 export const TIMED_DAYS = 1.5;
 
 /** Stars needed to go from level L to L + 1. */
-export const starsForLevel = (level: number) => 4 + 3 * (level - 1);
+/**
+ * Grows by about half each level: the first levels come in an evening,
+ * the last ones after many days of play.
+ */
+export const starsForLevel = (level: number) => Math.round(6 * Math.pow(1.5, level - 1));
 
 export const LEVEL_TITLES = {
   it: [

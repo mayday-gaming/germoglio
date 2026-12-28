@@ -40,6 +40,23 @@ const EN_SEEDS: Record<SeedKind, { name: string; stages: [string, string, string
     name: 'Mistbell',
     stages: ['Misty sprout', 'Bellflower', 'Bellflowers', 'Tuft of mist'],
   },
+  wheat: { name: 'Wheat', stages: ['Wheat sprout', 'Green ears', 'Wheat field', 'Golden field'] },
+  vine: { name: 'Vine', stages: ['Vine sprout', 'Tendril', 'Arbour', 'Arbour with grapes'] },
+  pumpkin: {
+    name: 'Pumpkin',
+    stages: ['Pumpkin sprout', 'Pumpkin flower', 'Little pumpkins', 'Giant pumpkin'],
+  },
+  reed: { name: 'Reed', stages: ['Reed sprout', 'Reeds', 'Reed bed', 'Reed bed in bloom'] },
+  mushroom: {
+    name: 'Mushroom',
+    stages: ['Spore', 'Little mushroom', 'Mushroom patch', 'Fairy ring'],
+  },
+  shell: { name: 'Shell', stages: ['Pearly grain', 'Shell', 'Conch', 'Shell grotto'] },
+  pine: { name: 'Fir', stages: ['Fir sprout', 'Little fir', 'Fir', 'Ancient fir'] },
+  observatory: {
+    name: 'Observatory',
+    stages: ['Star sprout', 'Plinth', 'Dome', 'Starry observatory'],
+  },
   bramble: {
     name: 'Bramble',
     stages: ['Bramble shoot', 'Bramble', 'Tangle of brambles', 'Bramble patch with berries'],
@@ -61,6 +78,10 @@ const EN_FORMS: Record<FormId, string | [string, string, string, string]> = {
   beacon: ['Sprout on the tower', 'Tower with a crystal', 'Tower with a lantern', 'Beacon tower'],
   treehouse: ['Sprout in the tree', 'Platform in the tree', 'Hut in the tree', 'Treehouse'],
   park: 'Park',
+  pergola: 'House with an arbour',
+  grotto: 'Sea grotto',
+  marsh: 'Pond with reeds',
+  chalet: ['Sprout under the fir', 'Woodshed', 'Mountain hut', 'Smoking mountain hut'],
 };
 
 const EN_BIOMES: Record<Biome, string> = {

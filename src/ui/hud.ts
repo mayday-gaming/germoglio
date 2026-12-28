@@ -65,6 +65,8 @@ export interface GuideView {
   journey: {
     finished: boolean;
     stages: {
+      act: number;
+      unlock?: string;
       name: string;
       line: string;
       state: 'done' | 'current' | 'locked';
@@ -770,9 +772,13 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       const j = v.journey;
       guideBody.innerHTML = `<p class="g-lead">${esc(t.gJourneyLead)}</p>
         ${j.stages
-          .map((st, i) =>
-            st.state === 'current'
-              ? `<article class="quest g-next g-stage-now">
+          .map(
+            (st, i) =>
+              (i === 0 || j.stages[i - 1]!.act !== st.act
+                ? `<h5 class="g-act">${esc(t.act(st.act))}</h5>`
+                : '') +
+              (st.state === 'current'
+                ? `<article class="quest g-next g-stage-now">
                   <p class="q-when">${esc(t.stageN(i + 1, j.stages.length))}</p>
                   <h4 class="g-stage-name">${esc(st.name)}</h4>
                   <p class="g-lead">${esc(st.line)}</p>
@@ -785,8 +791,9 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
                     )
                     .join('')}</ul>
                   <p class="g-reward">${esc(st.reward)}</p>
+                  ${st.unlock ? `<p class="g-unlock">${esc(t.newSeed(st.unlock))}</p>` : ''}
                 </article>`
-              : `<div class="g-stage ${st.state}"><span class="g-check">${st.state === 'done' ? '✓' : i + 1}</span><span>${esc(st.name)}</span></div>`,
+                : `<div class="g-stage ${st.state}"><span class="g-check">${st.state === 'done' ? '✓' : i + 1}</span><span>${esc(st.name)}</span>${st.unlock ? `<em class="g-new">+ ${esc(st.unlock)}</em>` : ''}</div>`),
           )
           .join('')}
         ${j.finished ? `<p class="g-lead"><b>${esc(t.journeyEnd)}</b></p>` : ''}`;

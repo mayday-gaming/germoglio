@@ -19,7 +19,7 @@ const OY = H - 34;
 const MAX = 500;
 
 /** Forms that stretch over neighbouring tiles never go in the cache. */
-const WIDE = new Set(['arch', 'bridge', 'pier', 'park', 'treehouse']);
+const WIDE = new Set(['arch', 'bridge', 'pier', 'park', 'treehouse', 'chalet', 'marsh']);
 
 interface Sprite {
   canvas: HTMLCanvasElement;

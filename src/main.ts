@@ -17,6 +17,7 @@ import { districtName, hoodText } from './i18n/hood';
 import { guideView } from './guide';
 import { objectiveText, stageName } from './i18n/journey';
 import { MOMENT_ICON } from './ui/moments';
+import { SEED_ICON } from './ui/icons';
 import { herbThumb } from './render/thumbs';
 import { challengeText, seasonalChip, seasonalNews } from './i18n/seasonal';
 import { challengeProgress, startChallenge, todaysChallenge } from './sim/challenge';
@@ -673,8 +674,6 @@ startLoop({
           });
           hud.setPouch(sim.pouch);
           audio.happening('legendary');
-          const unlocked = Object.keys(e.gift).find((k) => t.unlock[k]);
-          if (unlocked) setTimeout(() => hud.caption(t.unlock[unlocked]!), 4500);
         } else if (e.type === 'seasonal') {
           const [title, text] = seasonalNews(
             e.kind,
@@ -707,6 +706,16 @@ startLoop({
               .map(([k, n]) => `${n} ${seedName(k as SeedKind).toLowerCase()}`)
               .join(', ')}`,
           });
+          // A new seed gets its own moment right after.
+          if (e.stage.unlock)
+            hud.celebrate({
+              title: t.newSeed(seedName(e.stage.unlock)),
+              sub: (t.unlock[e.stage.unlock] ?? '').replace(/^[^:]+:\s*[^.]+\.\s*/, ''),
+              icon: SEED_ICON[e.stage.unlock],
+              prize: t.gifts(
+                `${e.stage.gift[e.stage.unlock] ?? 1} ${seedName(e.stage.unlock).toLowerCase()}`,
+              ),
+            });
           audio.happening('legendary');
           hud.setPouch(sim.pouch);
         } else if (e.type === 'expeditionReady') {
@@ -901,6 +910,11 @@ if (params.has('debug'))
 if (params.has('debug'))
   Object.defineProperty(window, '__glide', {
     value: (gx: number, gy: number) => renderer.glideTo(gx, gy),
+    configurable: true,
+  });
+if (params.has('debug'))
+  Object.defineProperty(window, '__zoom', {
+    value: (z: number) => renderer.camera.zoomTo(z),
     configurable: true,
   });
 if (params.has('debug'))

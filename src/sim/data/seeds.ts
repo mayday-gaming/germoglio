@@ -15,6 +15,14 @@ export type SeedKind =
   | 'ember'
   | 'lumen'
   | 'mistbell'
+  | 'wheat'
+  | 'vine'
+  | 'pumpkin'
+  | 'reed'
+  | 'mushroom'
+  | 'shell'
+  | 'pine'
+  | 'observatory'
   | 'bramble';
 
 export interface SeedDef {
@@ -200,6 +208,88 @@ export const SEEDS: Record<SeedKind, SeedDef> = {
     rare: true,
     wetness: [0, 0.05, 0.1, 0.16],
   },
+  wheat: {
+    kind: 'wheat',
+    name: 'Grano',
+    stages: ['Germoglio di grano', 'Spighe verdi', 'Campo di grano', 'Campo dorato'],
+    stageTime: 26,
+    thirst: 0.4,
+    soil: ['grass', 'meadow'],
+    hue: 46,
+    reward: 1,
+  },
+  vine: {
+    kind: 'vine',
+    name: 'Vite',
+    stages: ['Germoglio di vite', 'Tralcio', 'Pergolato', 'Pergola con l’uva'],
+    stageTime: 30,
+    thirst: 0.35,
+    soil: ['sand', 'grass', 'meadow', 'rock'],
+    hue: 285,
+    reward: 1,
+  },
+  pumpkin: {
+    kind: 'pumpkin',
+    name: 'Zucca',
+    stages: ['Germoglio di zucca', 'Fiore di zucca', 'Zucchette', 'Zucca gigante'],
+    stageTime: 28,
+    thirst: 0.55,
+    soil: ['grass', 'meadow'],
+    hue: 28,
+    reward: 1,
+  },
+  reed: {
+    kind: 'reed',
+    name: 'Canna',
+    stages: ['Germoglio di canna', 'Canne', 'Canneto', 'Canneto in fiore'],
+    stageTime: 18,
+    thirst: 0.65,
+    soil: ['sand', 'grass', 'meadow'],
+    hue: 75,
+    reward: 1,
+    wetness: [0, 0.05, 0.1, 0.15],
+  },
+  mushroom: {
+    kind: 'mushroom',
+    name: 'Fungo',
+    stages: ['Spora', 'Funghetto', 'Fungaia', 'Cerchio delle fate'],
+    stageTime: 24,
+    thirst: 0.6,
+    soil: ['grass', 'meadow'],
+    hue: 5,
+    reward: 1,
+  },
+  shell: {
+    kind: 'shell',
+    name: 'Conchiglia',
+    stages: ['Granello di madreperla', 'Conchiglia', 'Nicchio', 'Grotta di conchiglie'],
+    stageTime: 32,
+    thirst: 0,
+    soil: ['sand'],
+    hue: 15,
+    reward: 0,
+  },
+  pine: {
+    kind: 'pine',
+    name: 'Abete',
+    stages: ['Germoglio d’abete', 'Abetino', 'Abete', 'Abete secolare'],
+    stageTime: 38,
+    thirst: 0.3,
+    soil: ['grass', 'meadow', 'rock', 'snow'],
+    hue: 150,
+    reward: 1,
+  },
+  observatory: {
+    kind: 'observatory',
+    name: 'Osservatorio',
+    stages: ['Germoglio di stelle', 'Basamento', 'Cupola', 'Osservatorio stellato'],
+    stageTime: 40,
+    thirst: 0.15,
+    soil: ['sand', 'grass', 'meadow', 'rock', 'snow'],
+    hue: 250,
+    reward: 0,
+    rare: true,
+  },
   bramble: {
     kind: 'bramble',
     name: 'Rovo',
@@ -213,12 +303,11 @@ export const SEEDS: Record<SeedKind, SeedDef> = {
   },
 };
 
-/** Seeds that a village level unlocks, with how many come as a gift. */
-export const LEVEL_UNLOCKS: { level: number; kind: SeedKind; gift: number }[] = [
-  { level: 2, kind: 'tree', gift: 3 },
-  { level: 3, kind: 'flowers', gift: 4 },
-  { level: 5, kind: 'hive', gift: 2 },
-];
+/**
+ * Every stage time is stretched by this: plants grow slowly enough to be watched.
+ * One knob for the whole garden.
+ */
+export const GROWTH_PACE = 1.5;
 
 export const SEED_ORDER: SeedKind[] = [
   'stone',
@@ -235,14 +324,22 @@ export const SEED_ORDER: SeedKind[] = [
   'ember',
   'lumen',
   'mistbell',
+  'wheat',
+  'vine',
+  'pumpkin',
+  'reed',
+  'mushroom',
+  'shell',
+  'pine',
+  'observatory',
 ];
 export const BASE_SEEDS: SeedKind[] = ['stone', 'wood', 'moss', 'glass', 'water'];
 export const STARTING_POUCH: Record<SeedKind, number> = {
-  stone: 4,
-  wood: 4,
-  moss: 4,
-  glass: 3,
-  water: 3,
+  stone: 6,
+  wood: 6,
+  moss: 5,
+  glass: 4,
+  water: 5,
   bell: 0,
   mill: 0,
   lighthouse: 0,
@@ -252,6 +349,14 @@ export const STARTING_POUCH: Record<SeedKind, number> = {
   ember: 0,
   lumen: 0,
   mistbell: 0,
+  wheat: 0,
+  vine: 0,
+  pumpkin: 0,
+  reed: 0,
+  mushroom: 0,
+  shell: 0,
+  pine: 0,
+  observatory: 0,
   bramble: 0,
 };
 export const MAX_STAGE = 3;

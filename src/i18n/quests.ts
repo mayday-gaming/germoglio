@@ -21,6 +21,13 @@ const GROWN: Partial<Record<SeedKind, Noun>> = {
   tree: { it: ['grande albero', 'grandi alberi'], en: ['great tree', 'great trees'] },
   flowers: { it: ['aiuola', 'aiuole'], art: 'un’', en: ['flower bed', 'flower beds'] },
   hive: { it: ['alveare', 'alveari'], en: ['beehive', 'beehives'] },
+  wheat: { it: ['campo di grano', 'campi di grano'], en: ['wheat field', 'wheat fields'] },
+  vine: { it: ['pergolato', 'pergolati'], en: ['arbour', 'arbours'] },
+  pumpkin: { it: ['zucca', 'zucche'], art: 'una', en: ['pumpkin', 'pumpkins'] },
+  reed: { it: ['canneto', 'canneti'], en: ['reed bed', 'reed beds'] },
+  mushroom: { it: ['fungaia', 'fungaie'], art: 'una', en: ['mushroom patch', 'mushroom patches'] },
+  shell: { it: ['nicchio', 'nicchi'], en: ['conch', 'conchs'] },
+  pine: { it: ['abete', 'abeti'], art: 'un', en: ['fir', 'firs'] },
 };
 
 const FORMS: Record<FormId, Noun> = {
@@ -49,6 +56,18 @@ const FORMS: Record<FormId, Noun> = {
     en: ['treehouse', 'treehouses'],
   },
   park: { it: ['parco', 'parchi'], en: ['park', 'parks'] },
+  pergola: {
+    it: ['casa col pergolato', 'case col pergolato'],
+    art: 'una',
+    en: ['house with an arbour', 'houses with arbours'],
+  },
+  grotto: {
+    it: ['grotta marina', 'grotte marine'],
+    art: 'una',
+    en: ['sea grotto', 'sea grottoes'],
+  },
+  marsh: { it: ['stagno con le canne', 'stagni con le canne'], en: ['reed pond', 'reed ponds'] },
+  chalet: { it: ['baita', 'baite'], art: 'una', en: ['mountain hut', 'mountain huts'] },
 };
 
 const IN_BIOME: Record<Biome, { it: string; en: string }> = {

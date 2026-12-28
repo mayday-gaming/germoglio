@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint src tests",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "pace": "vitest run --dir scripts scripts/pace.test.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,10 +1,12 @@
 import { t, lang } from './i18n';
-import { biomeName, seedName } from './i18n/content';
+import { biomeName, formTitleFor, seedName } from './i18n/content';
 import { WONDER_ICON } from './i18n/herb';
 import { planExpedition } from './sim/expedition';
-import { STAGES, type Stage } from './sim/journey';
+import { STAGES, UNLOCKS, type Stage } from './sim/journey';
 import { objectiveText, stageLine, stageName } from './i18n/journey';
-import { LEVEL_UNLOCKS, type SeedKind } from './sim/data/seeds';
+import { STACKS } from './sim/data/combos';
+import { type SeedKind } from './sim/data/seeds';
+
 import type { Sim } from './sim/sim';
 import { HERB_PAGES } from './sim/wonders';
 import type { GuideView } from './ui/hud';
@@ -48,6 +50,16 @@ export function guideView(sim: Sim): GuideView {
         return { label: t.reqPier, detail: t.reqPierHow, have: r.have, need: 1, done: r.done };
       case 'beacon':
         return { label: t.reqBeacon, detail: t.reqBeaconHow, have: r.have, need: 1, done: r.done };
+      case 'stage':
+        return {
+          label: it() ? 'Il Cammino' : 'The journey',
+          detail: it()
+            ? `Arriva alla tappa ${r.need}: ${stageName(STAGES[r.need - 1]!.id)}`
+            : `Reach stage ${r.need}: ${stageName(STAGES[r.need - 1]!.id)}`,
+          have: r.have,
+          need: r.need,
+          done: r.done,
+        };
     }
   });
   const found = [{ name: it() ? 'Isola di casa' : 'Home island', special: false }].concat(
@@ -63,7 +75,14 @@ export function guideView(sim: Sim): GuideView {
     done,
     progress,
   });
-  const lvTxt = (n: number) => (it() ? `Villaggio al livello ${n}` : `Village level ${n}`);
+  const stTxt = (i: number) =>
+    it()
+      ? `Tappa ${i + 1} del Cammino: ${stageName(STAGES[i]!.id)}`
+      : `Journey stage ${i + 1}: ${stageName(STAGES[i]!.id)}`;
+  const stNow = () =>
+    it()
+      ? `ora sei alla tappa ${sim.journey.stage + 1}`
+      : `you are at stage ${sim.journey.stage + 1}`;
   const now = (n: number) =>
     (it() ? `ora sei al livello ${lvl}` : `you are at level ${lvl}`) + (lvl >= n ? '' : ` / ${n}`);
   const piers = [...sim.plants.values()].some((p) => p.form === 'pier' && p.stage === 3);
@@ -77,6 +96,8 @@ export function guideView(sim: Sim): GuideView {
         i < j.stage ? 'done' : i === j.stage ? 'current' : 'locked';
       const prog = state === 'current' ? j.progress() : [];
       return {
+        act: st.act,
+        unlock: st.unlock ? seedName(st.unlock) : undefined,
         name: stageName(st.id),
         line: stageLine(st.id),
         state,
@@ -116,13 +137,19 @@ export function guideView(sim: Sim): GuideView {
               true,
             ),
           ),
-          ...LEVEL_UNLOCKS.map((u) =>
+          ...UNLOCKS.filter((u) => u.kind !== 'observatory').map((u) =>
             seedRow(
               u.kind,
-              lvTxt(u.level),
-              lvl >= u.level,
-              lvl >= u.level ? undefined : now(u.level),
+              stTxt(u.stage),
+              sim.journey.stage > u.stage || has(u.kind),
+              sim.journey.stage > u.stage || has(u.kind) ? undefined : stNow(),
             ),
+          ),
+          seedRow(
+            'observatory',
+            it()
+              ? `${stTxt(UNLOCKS.find((u) => u.kind === 'observatory')!.stage)}. Poi, di rado, nel polline di una torre-faro di notte.`
+              : `${stTxt(UNLOCKS.find((u) => u.kind === 'observatory')!.stage)}. Then, rarely, in the pollen of a beacon tower at night.`,
           ),
           seedRow(
             'bell',
@@ -161,6 +188,23 @@ export function guideView(sim: Sim): GuideView {
               : 'Special island: the Misty isle. Boats sometimes bring it too.',
           ),
         ],
+      },
+      {
+        group: it() ? 'Combinazioni' : 'Combinations',
+        items: STACKS.map((r) => ({
+          icon: SEED_ICON[r.top],
+          name: formTitleFor(r.form),
+          how: it()
+            ? `${seedName(r.top)} sopra ${seedName(r.base).toLowerCase()} adulto.`
+            : `${seedName(r.top)} on a grown ${seedName(r.base).toLowerCase()}.`,
+          done: sim.wonders.herb.has(`form:${r.form}`),
+          progress:
+            has(r.top) && has(r.base)
+              ? undefined
+              : it()
+                ? 'Semi non ancora trovati'
+                : 'Seeds not found yet',
+        })),
       },
       {
         group: it() ? 'Cose da fare' : 'Things to do',

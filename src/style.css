@@ -2798,3 +2798,28 @@ button:focus-visible,
   opacity: 1;
   pointer-events: auto;
 }
+/* Journey acts and the seed each stage brings. */
+.g-act {
+  margin: 14px 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: hsl(30, 25%, 50%);
+}
+.g-stage .g-new {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: hsl(46, 70%, 90%);
+  color: hsl(36, 50%, 32%);
+  font-size: 11.5px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.g-unlock {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: hsl(36, 60%, 36%);
+}

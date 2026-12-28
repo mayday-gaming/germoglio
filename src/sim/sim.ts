@@ -27,6 +27,9 @@ import { CRYSTAL_BOOST, Wonders, type Wonder, type WondersState } from './wonder
 import {
   FORM_NAMES,
   POLLEN_EVERY,
+  POLLEN_GAP,
+  POLLEN_GAP_RANGE,
+  MATURE_REFUND,
   POLLEN_LIFETIME,
   POLLEN_SHARE,
   RARE_POLLEN,
@@ -35,7 +38,14 @@ import {
   type StackRule,
 } from './data/combos';
 import { clockAt, SEASON_GROWTH, type Clock } from './clock';
-import { BASE_SEEDS, MAX_STAGE, SEEDS, STARTING_POUCH, type SeedKind } from './data/seeds';
+import {
+  BASE_SEEDS,
+  GROWTH_PACE,
+  MAX_STAGE,
+  SEEDS,
+  STARTING_POUCH,
+  type SeedKind,
+} from './data/seeds';
 
 export interface Plant {
   kind: SeedKind;
@@ -118,6 +128,7 @@ export type SimEvent =
   | { type: 'collected'; gx: number; gy: number; kind: SeedKind; amount: number; auto?: boolean }
   | { type: 'pollenLost'; gx: number; gy: number; kind: SeedKind }
   | { type: 'discovered'; kind: SeedKind }
+  | { type: 'unlocked'; kind: SeedKind }
   | { type: 'happening'; ev: Happening }
   | { type: 'wish'; wish: Wish }
   | { type: 'wishGranted'; wish: Wish; text: string }
@@ -223,7 +234,7 @@ const RAIN_WETNESS = 0.3; // moisture a full rain adds to every tile
 const SNOW_WETNESS = 0.08;
 const MOISTURE_EASE = 3; // seconds to settle toward the target moisture
 const WET_HALF_LIFE = 40; // seconds for watering to fade
-const SPREAD_EVERY = 6; // seconds between spread attempts of a mature moss
+const SPREAD_EVERY = 18; // seconds between spread attempts of a mature moss
 const MAX_BRIDGE_REACH = 3; // water tiles a bridge may look across for a bank
 const WILT_AFTER = 75; // seconds too dry before wilting
 const WILT_MARGIN = 0.3; // how far below its liking moisture must fall to count as too dry
@@ -237,7 +248,14 @@ const FROST_TENDER = new Set<SeedKind>([
   'bell',
   'lighthouse',
   'flowers',
+  'wheat',
+  'vine',
+  'pumpkin',
+  'reed',
+  'mushroom',
 ]);
+/** Forms made by planting on top without restarting growth: they never come undone by themselves. */
+const STACKED_FORMS = new Set<FormId>(STACKS.filter((r) => !r.restart).map((r) => r.form));
 /** Flower beds nearby make pollen come this much sooner. */
 const FLOWER_POLLEN = 0.6;
 /** Brambles: from which village level, chance per second to sprout, seconds to creep, slowdown. */
@@ -294,6 +312,10 @@ export class Sim {
   readonly wet: Float32Array;
   readonly plants = new Map<number, Plant>();
   readonly pollen = new Map<number, Pollen>();
+  /** No new bubble anywhere before this tick (the island's pollen pace). */
+  nextBubble = 0;
+  /** Mature plants that make pollen, counted once a second. */
+  matureCount = 0;
   discovered = new Set<SeedKind>(BASE_SEEDS);
   pouch: Record<SeedKind, number> = { ...STARTING_POUCH };
   events: SimEvent[] = [];
@@ -621,7 +643,7 @@ export class Sim {
     const pol = this.pollen.get(i);
     if (!pol) return null;
     this.pollen.delete(i);
-    const amount = this.nearHive(gx, gy) ? 2 : 1;
+    const amount = this.nearHive(gx, gy) || (pol.kind === 'wheat' && this.nearMill(gx, gy)) ? 2 : 1;
     this.pouch[pol.kind] += amount;
     this.stats.pollen += amount;
     if (amount > 1) this.stats.honey++;
@@ -631,6 +653,16 @@ export class Sim {
       this.events.push({ type: 'discovered', kind: pol.kind });
     }
     return pol.kind;
+  }
+
+  /** True when a windmill turns within reach: it grinds wheat pollen into double seeds. */
+  nearMill(gx: number, gy: number) {
+    for (let dy = -HIVE_RADIUS; dy <= HIVE_RADIUS; dy++)
+      for (let dx = -HIVE_RADIUS; dx <= HIVE_RADIUS; dx++) {
+        const n = this.plantAt(gx + dx, gy + dy);
+        if (n && n.kind === 'mill' && n.stage === MAX_STAGE) return true;
+      }
+    return false;
   }
 
   /** True when a grown beehive buzzes within reach of a tile. */
@@ -683,16 +715,17 @@ export class Sim {
     for (const k of keys) {
       const p = this.plants.get(k)!;
       if (p.stage < MAX_STAGE) {
-        p.progress += (dt / SEEDS[p.kind].stageTime) * this.growthFactor(p);
+        p.progress += (dt / (SEEDS[p.kind].stageTime * GROWTH_PACE)) * this.growthFactor(p);
         if (p.progress >= 1) {
           p.progress = 0;
           p.stage++;
           this.dirty = true;
           this.events.push({ type: 'grew', gx: p.gx, gy: p.gy, kind: p.kind, stage: p.stage });
           if (p.stage === MAX_STAGE) {
-            this.stats.matured++;
+            if (p.gen === 0) this.stats.matured++;
             const reward = SEEDS[p.kind].reward;
-            const amount = p.gen === 0 ? reward : 0;
+            // Half the time the seed gives itself back: planting is a choice, not free.
+            const amount = p.gen === 0 && this.rand() < MATURE_REFUND ? reward : 0;
             if (amount > 0) {
               this.pouch[p.kind] += amount;
               this.events.push({ type: 'reward', gx: p.gx, gy: p.gy, kind: p.kind, amount });
@@ -708,6 +741,10 @@ export class Sim {
     if (this.dirty) this.refreshForms();
     if (Math.floor(prevTick / TICKS_PER_SECOND) !== Math.floor(this.tick / TICKS_PER_SECOND)) {
       this.updateHardship();
+      let mature = 0;
+      for (const p of this.plants.values())
+        if (p.stage === MAX_STAGE && p.gen === 0 && !SEEDS[p.kind].wild) mature++;
+      this.matureCount = mature;
       this.wonders.update();
       this.hood.update();
       this.director.update();
@@ -880,6 +917,11 @@ export class Sim {
       return;
     }
     if (this.pollen.has(k) || this.tick < p.pollenTick) return;
+    // The island as a whole makes pollen at a slow, steady pace.
+    if (this.tick < this.nextBubble) {
+      p.pollenTick = this.nextBubble + Math.round(this.rand() * 4 * TICKS_PER_SECOND);
+      return;
+    }
     // Keep the sky calm: only a few bubbles at a time, the others wait their turn.
     if (this.pollen.size >= Math.max(2, Math.min(8, Math.floor(this.plants.size * POLLEN_SHARE)))) {
       p.pollenTick = this.tick + Math.round((5 + this.rand() * 10) * TICKS_PER_SECOND);
@@ -888,6 +930,9 @@ export class Sim {
     const kind = this.pollenKind(p);
     this.pollen.set(k, { kind, born: this.tick });
     p.pollenTick = this.nextPollenTick(p);
+    const [lo, hi] = POLLEN_GAP_RANGE;
+    const gap = Math.min(hi, Math.max(lo, POLLEN_GAP / Math.sqrt(Math.max(1, this.matureCount))));
+    this.nextBubble = this.tick + Math.round(gap * TICKS_PER_SECOND);
     this.events.push({ type: 'pollen', gx: p.gx, gy: p.gy, kind });
   }
 
@@ -906,6 +951,17 @@ export class Sim {
     // Glowblooms carry far-travelled pollen: sometimes a rare seed.
     if (p.kind === 'lumen' && r < 0.35)
       return (['bell', 'mill', 'lighthouse'] as const)[Math.floor(this.rand() * 3)]!;
+    if (p.form === 'grotto' && r < RARE_POLLEN.grottoToRare)
+      return (['lighthouse', 'bell', 'ember', 'lumen', 'mistbell'] as const)[
+        Math.floor(this.rand() * 5)
+      ]!;
+    if (
+      p.form === 'beacon' &&
+      this.clock.daylight < 0.4 &&
+      this.discovered.has('observatory') &&
+      r < RARE_POLLEN.beaconToObservatory
+    )
+      return 'observatory';
     if (p.form === 'arch' && r < RARE_POLLEN.archToBell) return 'bell';
     if (p.form === 'beacon' && r < RARE_POLLEN.beaconToLighthouse) return 'lighthouse';
     if (
@@ -954,7 +1010,8 @@ export class Sim {
     const keys = [...this.plants.keys()].sort((a, b) => a - b);
     for (const k of keys) {
       const p = this.plants.get(k)!;
-      if (p.base || p.form === 'bridge' || p.form === 'greenroof') continue;
+      // Stacked shapes stay as they are: only neighbour-made forms change here.
+      if (p.base || p.form === 'bridge' || (p.form && STACKED_FORMS.has(p.form))) continue;
       let form: FormId | undefined;
       if (p.stage === MAX_STAGE) {
         if (p.kind === 'stone') {
@@ -1290,8 +1347,7 @@ export class Sim {
     if (raw.v === 3 && raw.stats) this.stats = { ...this.stats, ...raw.stats };
     this.dirty = true;
     this.refreshForms();
-    if (raw.v === 3 && raw.journey) this.journey.load(raw.journey);
-    else {
+    if (!(raw.v === 3 && this.journey.load(raw.journey))) {
       this.hood.update();
       this.journey.skipDone();
     }

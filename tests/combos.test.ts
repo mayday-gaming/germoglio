@@ -207,9 +207,10 @@ describe('pollen', () => {
     rich(sim);
     for (let k = 0; k < 3; k++) sim.plant(x + k, y, 'stone');
     ripen(sim);
+    sim.autoCollect = false;
     let found = false;
-    for (let round = 0; round < 40 && !found; round++) {
-      run(sim, 80);
+    for (let round = 0; round < 120 && !found; round++) {
+      run(sim, 30);
       if (sim.collect(x + 1, y) === 'bell') found = true;
       sim.collect(x, y);
       sim.collect(x + 2, y);
@@ -242,5 +243,34 @@ describe('pollen', () => {
     expect(old.load(v1)).toBe(true);
     expect(old.pouch.stone).toBe(9);
     expect(old.pouch.bell).toBe(0);
+  });
+
+  it('keeps the newer stacked shapes: arbour, grotto, reed pond and mountain hut', () => {
+    const sim = new Sim(island);
+    rich(sim);
+    // Grassy spots well apart, away from the shore.
+    const spots: [number, number][] = [];
+    for (let y = 2; y < island.size - 2 && spots.length < 4; y++)
+      for (let x = 2; x < island.size - 2 && spots.length < 4; x++) {
+        let ok = true;
+        for (let dy = -2; dy <= 2 && ok; dy++)
+          for (let dx = -2; dx <= 2 && ok; dx++)
+            if (tileAt(island, x + dx, y + dy)?.kind !== 'grass') ok = false;
+        if (ok && spots.every(([a, b]) => Math.abs(a - x) + Math.abs(b - y) > 4))
+          spots.push([x, y]);
+      }
+    const at = (i: number) => spots[i]!;
+    const pairs = [
+      ['wood', 'vine', 'pergola'],
+      ['stone', 'shell', 'grotto'],
+      ['water', 'reed', 'marsh'],
+      ['pine', 'wood', 'chalet'],
+    ] as const;
+    pairs.forEach(([base], i) => expect(sim.plant(...at(i), base)).toBe('ok'));
+    ripen(sim);
+    pairs.forEach(([, top], i) => expect(sim.plant(...at(i), top)).toBe('ok'));
+    ripen(sim);
+    run(sim, 3);
+    pairs.forEach(([, , form], i) => expect(sim.plantAt(...at(i))!.form).toBe(form));
   });
 });

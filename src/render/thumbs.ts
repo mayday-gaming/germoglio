@@ -27,6 +27,10 @@ const FORM_PLANT: Record<FormId, { kind: SeedKind; base?: SeedKind; water?: bool
   beacon: { kind: 'glass', base: 'stone' },
   treehouse: { kind: 'wood', base: 'tree' },
   park: { kind: 'flowers' },
+  pergola: { kind: 'wood' },
+  grotto: { kind: 'stone' },
+  marsh: { kind: 'water' },
+  chalet: { kind: 'wood', base: 'pine' },
 };
 
 export function herbThumb(id: string, seen: boolean): string {
@@ -78,7 +82,13 @@ export function herbThumb(id: string, seen: boolean): string {
   ctx.lineTo(-TILE_W / 2, 0);
   ctx.closePath();
   ctx.fill();
-  const tall = plant.form === 'beacon' || plant.form === 'treehouse' || plant.form === 'stonehouse';
+  const tall =
+    plant.form === 'beacon' ||
+    plant.form === 'treehouse' ||
+    plant.form === 'stonehouse' ||
+    plant.form === 'chalet' ||
+    plant.kind === 'pine' ||
+    plant.kind === 'observatory';
   const k = tall ? 0.72 : 0.95;
   ctx.scale(k, k);
   try {

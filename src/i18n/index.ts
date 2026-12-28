@@ -10,12 +10,14 @@ const it = {
   guide: 'Guida',
   guideJourney: 'Cammino',
   gJourneyLead:
-    'Dodici tappe, dalla prima piantina alle cinque meraviglie. Ogni tappa completata porta stelle e semi.',
+    'Ventiquattro tappe in quattro atti, dalla prima piantina all’arcipelago dei sogni. Ogni tappa porta stelle e semi, spesso un seme nuovo. È un viaggio lungo: prenditi il tuo tempo. Alla fine l’isola è tutta tua.',
   stageN: (n: number, of: number) => `Tappa ${n} di ${of}`,
   stageChip: (n: number) => `Tappa ${n}`,
   reward: (list: string) => `Ricompensa: ${list}`,
   journeyEnd: 'Hai percorso tutto il Cammino. L’isola è tua: continua a farla crescere come vuoi.',
   stageDone: 'Tappa completata!',
+  newSeed: (name: string) => `Nuovo seme: ${name}`,
+  act: (n: number) => `Atto ${['I', 'II', 'III', 'IV'][n - 1]}`,
   nextStage: (name: string) => `Prossima tappa: ${name}`,
   levelMoment: (n: number) => `Livello ${n}`,
   landMoment: 'Terra in vista!',
@@ -192,6 +194,19 @@ const it = {
     flowers:
       'Nuovo seme: Fiori. Le piante accanto fanno polline più spesso. Vicino a una fontana o a un laghetto diventano un parco.',
     hive: 'Nuovo seme: Alveare. Il polline raccolto entro due caselle vale doppio.',
+    wheat:
+      'Nuovo seme: Grano. Un campo verde che d’estate diventa d’oro. Vicino a un mulino a vento il suo polline vale doppio.',
+    reed: 'Nuovo seme: Canna. Ama l’acqua e la tiene intorno a sé. Piantala su un laghetto e nasce uno stagno con le canne.',
+    vine: 'Nuovo seme: Vite. Cresce in un pergolato con l’uva. Piantala su una casa grande per una casa col pergolato.',
+    pumpkin:
+      'Nuovo seme: Zucca. Cresce fino a una zucca gigante, che nelle notti d’autunno si accende come una lanterna.',
+    mushroom:
+      'Nuovo seme: Fungo. Ama l’ombra umida; da grande fa un cerchio delle fate che di notte fa luce alle case.',
+    shell:
+      'Nuovo seme: Conchiglia. Cresce solo sulla sabbia. Piantala su una torre di pietra per una grotta marina, che a volte porta semi rari.',
+    pine: 'Nuovo seme: Abete. Non teme il gelo e cresce anche sulla neve. Pianta del legno su un abete grande per una baita.',
+    observatory:
+      'Nuovo seme raro: Osservatorio. Di notte apre la cupola e illumina le case. Poi lo trovi solo nel polline delle torri-faro, di notte.',
   } as Record<string, string>,
   achievement: (name: string) => `Traguardo: ${name}`,
   reroll: 'Cambia',
@@ -219,13 +234,15 @@ const en: Strings = {
   guide: 'Guide',
   guideJourney: 'Journey',
   gJourneyLead:
-    'Twelve stages, from the first sprout to the five wonders. Each finished stage brings stars and seeds.',
+    'Twenty-four stages in four acts, from the first sprout to the archipelago of dreams. Each stage brings stars and seeds, often a new kind. It is a long journey: take your time. At the end the island is all yours.',
   stageN: (n: number, of: number) => `Stage ${n} of ${of}`,
   stageChip: (n: number) => `Stage ${n}`,
   reward: (list: string) => `Reward: ${list}`,
   journeyEnd:
     'You have walked the whole Journey. The island is yours: keep growing it as you like.',
   stageDone: 'Stage complete!',
+  newSeed: (name: string) => `New seed: ${name}`,
+  act: (n: number) => `Act ${['I', 'II', 'III', 'IV'][n - 1]}`,
   nextStage: (name: string) => `Next stage: ${name}`,
   levelMoment: (n: number) => `Level ${n}`,
   landMoment: 'Land ahoy!',
@@ -398,6 +415,19 @@ const en: Strings = {
     flowers:
       'New seed: Flowers. Plants next to them make pollen more often. Next to a fountain or a pond they become a park.',
     hive: 'New seed: Beehive. Pollen gathered within two tiles is worth double.',
+    wheat:
+      'New seed: Wheat. A green field that turns gold in summer. Near a windmill its pollen is worth double.',
+    reed: 'New seed: Reed. It loves water and keeps it around. Plant it on a pond for a reed pond.',
+    vine: 'New seed: Vine. It grows into an arbour with grapes. Plant it on a big house for a house with an arbour.',
+    pumpkin:
+      'New seed: Pumpkin. It grows into a giant pumpkin that lights up like a lantern on autumn nights.',
+    mushroom:
+      'New seed: Mushroom. It loves damp shade; grown, it makes a fairy ring that lights the houses at night.',
+    shell:
+      'New seed: Shell. It only grows on sand. Plant it on a stone tower for a sea grotto, which sometimes brings rare seeds.',
+    pine: 'New seed: Fir. It does not fear frost and grows on snow too. Plant wood on a big fir for a mountain hut.',
+    observatory:
+      'New rare seed: Observatory. At night it opens its dome and lights the houses. Later only beacon towers give it, at night.',
   } as Record<string, string>,
   achievement: (name: string) => `Achievement: ${name}`,
   reroll: 'Swap',

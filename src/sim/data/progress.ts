@@ -12,4 +12,4 @@ export const VITALITY = {
 };
 
 /** Vitality needed for the k-th new land (k = 0 for the first one). */
-export const revealThreshold = (k: number) => Math.round(16 * Math.pow(1.4, k));
+export const revealThreshold = (k: number) => Math.round(22 * Math.pow(1.5, k));
