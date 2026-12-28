@@ -23,6 +23,8 @@ export const HERB = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5
 
 export const MENU = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 
+export const RESTART = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
 export const SHOVEL = `<svg viewBox="0 0 32 32"><path d="M21.5 5.5l5 5" stroke="hsl(24,34%,40%)" stroke-width="3" stroke-linecap="round"/><path d="M20 7l-8.5 8.5" stroke="hsl(28,40%,52%)" stroke-width="2.6" stroke-linecap="round"/><path d="M12.6 13.2l6.2 6.2-4.6 4.6c-2.4 2.4-6.6 2.8-8.4 1s-1.4-6 1-8.4z" fill="hsl(200,12%,66%)"/><path d="M9 18.6l4.4 4.4" stroke="hsl(200,20%,84%)" stroke-width="1.4" stroke-linecap="round"/><circle cx="25" cy="25" r="2.6" fill="hsl(30,36%,46%)"/><circle cx="28" cy="22.5" r="1.6" fill="hsl(30,36%,52%)"/></svg>`;
 
 export const WATERING_CAN = `<svg viewBox="0 0 32 32"><path d="M7 13h14v9a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3z" fill="hsl(200,30%,62%)"/><path d="M21 15l7-5" stroke="hsl(200,30%,52%)" stroke-width="2.4" stroke-linecap="round"/><path d="M10 13a4 4 0 0 1 8 0" stroke="hsl(200,30%,46%)" stroke-width="2" fill="none"/><circle cx="29" cy="8.5" r="1" fill="hsl(198,70%,70%)"/><circle cx="27" cy="6" r="0.8" fill="hsl(198,70%,70%)"/></svg>`;

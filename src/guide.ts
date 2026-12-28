@@ -2,6 +2,8 @@ import { t, lang } from './i18n';
 import { biomeName, seedName } from './i18n/content';
 import { WONDER_ICON } from './i18n/herb';
 import { planExpedition } from './sim/expedition';
+import { STAGES, type Stage } from './sim/journey';
+import { objectiveText, stageLine, stageName } from './i18n/journey';
 import { LEVEL_UNLOCKS, type SeedKind } from './sim/data/seeds';
 import type { Sim } from './sim/sim';
 import { HERB_PAGES } from './sim/wonders';
@@ -66,7 +68,34 @@ export function guideView(sim: Sim): GuideView {
     (it() ? `ora sei al livello ${lvl}` : `you are at level ${lvl}`) + (lvl >= n ? '' : ` / ${n}`);
   const piers = [...sim.plants.values()].some((p) => p.form === 'pier' && p.stage === 3);
 
+  const j = sim.journey;
+  const giftList = (st: Stage) => t.reward(`${st.stars} ★, ${list(st.gift)}`);
+  const journey = {
+    finished: j.finished,
+    stages: STAGES.map((st, i) => {
+      const state: 'done' | 'current' | 'locked' =
+        i < j.stage ? 'done' : i === j.stage ? 'current' : 'locked';
+      const prog = state === 'current' ? j.progress() : [];
+      return {
+        name: stageName(st.id),
+        line: stageLine(st.id),
+        state,
+        reward: giftList(st),
+        objectives:
+          state === 'current'
+            ? st.objectives.map((o, k) => ({
+                text: objectiveText(o),
+                have: prog[k]![0],
+                need: prog[k]![1],
+                done: prog[k]![0] >= prog[k]![1],
+              }))
+            : undefined,
+      };
+    }),
+  };
+
   return {
+    journey,
     lands: {
       title: t.gNext(plan.index + 1),
       lead: special ? `${t.gLead} ${t.gLeadSpecial}` : t.gLead,

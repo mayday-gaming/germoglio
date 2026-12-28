@@ -7,8 +7,9 @@ import type { DiaryEntry, Wish } from '../sim/events/director';
 import { EVENT_KINDS } from '../sim/events/data';
 import { eventTitle, seedName, wishLine } from '../i18n/content';
 import { dataUrlToBlob, offerFile } from './files';
-import { CLOCK, FLAG, HERB, MENU, SHOVEL, STAR } from './icons';
+import { CLOCK, FLAG, HERB, MENU, RESTART, SHOVEL, STAR } from './icons';
 import { NEED_LEGEND } from './legend';
+import { INTRO_SCENES } from './intro';
 import { BOOK, CAMERA, CLOSE, SEED_ICON, SKY_ICON, SPEAKER, WATERING_CAN, WISH } from './icons';
 
 export type Tool = { type: 'seed'; kind: SeedKind } | { type: 'water' } | { type: 'dig' } | null;
@@ -50,9 +51,27 @@ export interface DailyView {
   playing: boolean;
 }
 
-export type GuideTab = 'lands' | 'houses' | 'unlocks';
+export interface Moment {
+  title: string;
+  sub: string;
+  icon: string;
+  /** Stars or seeds earned, shown as a small line under the title. */
+  prize?: string;
+}
+
+export type GuideTab = 'journey' | 'lands' | 'houses' | 'unlocks';
 
 export interface GuideView {
+  journey: {
+    finished: boolean;
+    stages: {
+      name: string;
+      line: string;
+      state: 'done' | 'current' | 'locked';
+      reward: string;
+      objectives?: { text: string; have: number; need: number; done: boolean }[];
+    }[];
+  };
   lands: {
     title: string;
     lead: string;
@@ -71,6 +90,9 @@ export interface GuideView {
 export interface Hud {
   setGuide: (v: GuideView) => void;
   setLandChip: (label: string | null) => void;
+  setJourney: (v: { step: number; name: string; next: string; dots: boolean[] } | null) => void;
+  celebrate: (m: Moment) => void;
+  playIntro: (done: () => void) => void;
   openGuide: (tab?: GuideTab) => void;
   setSeasonal: (label: string | null, tone: string) => void;
   setPlaying: (label: string | null) => void;
@@ -178,7 +200,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <span class="vital-text"></span>
     </button>
     </div>
-    <div class="wishes" aria-live="polite"><div class="play-slot"></div><div class="land-slot"></div><div class="season-slot"></div><div class="boat-slot"></div><div class="wish-list"></div></div>
+    <div class="wishes" aria-live="polite"><div class="journey-slot"></div><div class="play-slot"></div><div class="land-slot"></div><div class="season-slot"></div><div class="boat-slot"></div><div class="wish-list"></div></div>
     <div class="banner" role="status" aria-live="polite"><strong></strong><span></span></div>
     <div class="notes" aria-live="polite"></div>
     <section class="diary" aria-label="${t.diary}" aria-hidden="true">
@@ -204,7 +226,8 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     <section class="diary guidesheet" aria-label="${t.guide}" aria-hidden="true">
       <header><h2>${t.guide}</h2><button class="icon-btn close-guide" aria-label="${t.close}">${CLOSE}</button></header>
       <nav class="tabs" role="tablist">
-        <button class="tab gtab on" data-gtab="lands" role="tab">${t.guideLands}</button>
+        <button class="tab gtab on" data-gtab="journey" role="tab">${t.guideJourney}</button>
+        <button class="tab gtab" data-gtab="lands" role="tab">${t.guideLands}</button>
         <button class="tab gtab" data-gtab="houses" role="tab">${t.guideHouses}</button>
         <button class="tab gtab" data-gtab="unlocks" role="tab">${t.guideUnlocks}</button>
       </nav>
@@ -234,6 +257,22 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       <div class="trade-offers"></div>
       <button class="pill close-trade">${t.notNow}</button>
     </div>
+    <div class="moment" aria-live="assertive" aria-hidden="true">
+      <div class="m-rays"></div>
+      <div class="m-card">
+        <div class="m-icon"></div>
+        <h2 class="m-title"></h2>
+        <p class="m-sub"></p>
+        <p class="m-prize"></p>
+      </div>
+      <div class="m-confetti"></div>
+    </div>
+    <div class="intro-film" aria-hidden="true">
+      <div class="i-stage"></div>
+      <p class="i-text"></p>
+      <div class="i-dots"></div>
+      <div class="i-buttons"><button class="pill i-skip">${t.skip}</button><button class="pill i-next">${t.next}</button></div>
+    </div>
     <div class="flash"></div>
     <div class="sound">
       <button class="icon-btn open-quests" aria-label="${t.quests}" title="${t.quests}">${FLAG}<span class="lvl"></span></button>
@@ -245,6 +284,10 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
           <button class="row-btn open-guide">${BOOK}<span>${t.guide}</span></button>
           <button class="row-btn open-photo">${CAMERA}<span>${t.photo}</span></button>
           <button class="row-btn mute" aria-label="${t.mute}"></button>
+        </div>
+        <div class="quick two">
+          <button class="row-btn replay-intro">${STAR}<span>${t.replayIntro}</span></button>
+          <button class="row-btn restart-world">${RESTART}<span>${t.restartWorld}</span></button>
         </div>
         <div class="seed-chip" title="${t.seed}">
           <span class="seed-label">${t.seed}</span>
@@ -274,7 +317,6 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
         <h3>${t.world}</h3>
         <button class="row-btn export">${t.exportWorld}</button>
         <label class="row-btn import">${t.importWorld}<input type="file" accept=".json,application/json" hidden /></label>
-        <button class="row-btn restart">${t.restart}</button>
       </div>
     </div>
 
@@ -420,23 +462,6 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     if (f) opts.onImport(f);
     fileIn.value = '';
   });
-  const restartBtn = $<HTMLButtonElement>('.restart');
-  let restartTimer = 0;
-  restartBtn.addEventListener('click', () => {
-    if (!restartBtn.classList.contains('sure')) {
-      restartBtn.classList.add('sure');
-      restartBtn.textContent = t.restartSure;
-      clearTimeout(restartTimer);
-      restartTimer = window.setTimeout(() => {
-        restartBtn.classList.remove('sure');
-        restartBtn.textContent = t.restart;
-      }, 2800);
-      return;
-    }
-    restartBtn.classList.remove('sure');
-    restartBtn.textContent = t.restart;
-    opts.onRestart();
-  });
 
   // ---- Vitality ----
   const vitalBtn = $<HTMLButtonElement>('.vital');
@@ -498,6 +523,9 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     if (b && !b.disabled) opts.onTrade(Number(b.dataset.offer));
   });
   boatSlot.addEventListener('click', () => opts.onBoat());
+  const journeySlot = $('.journey-slot');
+  let journeyKey = '';
+  journeySlot.addEventListener('click', () => openGuide(true, 'journey'));
   const landSlot = $('.land-slot');
   let landLabel = '';
   landSlot.addEventListener('click', () => opts.onLand());
@@ -706,7 +734,7 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
   // ---- Guide: lands to explore, what houses want, what unlocks ----
   const guideSheet = $('.guidesheet');
   const guideBody = $('.guide-body');
-  let guideTab: GuideTab = 'lands';
+  let guideTab: GuideTab = 'journey';
   let guideView: GuideView | null = null;
   let guideKey = '';
   const bar = (have: number, need: number) =>
@@ -716,7 +744,15 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     if (!v || !guideSheet.classList.contains('open')) return;
     const key =
       guideTab +
-      JSON.stringify(guideTab === 'houses' ? 0 : guideTab === 'lands' ? v.lands : v.unlocks);
+      JSON.stringify(
+        guideTab === 'houses'
+          ? 0
+          : guideTab === 'lands'
+            ? v.lands
+            : guideTab === 'journey'
+              ? v.journey
+              : v.unlocks,
+      );
     if (key === guideKey && !force) return;
     guideKey = key;
     for (const b of guideSheet.querySelectorAll<HTMLElement>('[data-gtab]'))
@@ -728,6 +764,32 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
             <div><h4>${esc(n.title())}</h4><p>${esc(n.text())}</p></div></article>`,
         ).join('')}
         <p class="g-lead">${esc(t.gHousesFoot)}</p>`;
+      return;
+    }
+    if (guideTab === 'journey') {
+      const j = v.journey;
+      guideBody.innerHTML = `<p class="g-lead">${esc(t.gJourneyLead)}</p>
+        ${j.stages
+          .map((st, i) =>
+            st.state === 'current'
+              ? `<article class="quest g-next g-stage-now">
+                  <p class="q-when">${esc(t.stageN(i + 1, j.stages.length))}</p>
+                  <h4 class="g-stage-name">${esc(st.name)}</h4>
+                  <p class="g-lead">${esc(st.line)}</p>
+                  <ul class="g-reqs">${(st.objectives ?? [])
+                    .map(
+                      (
+                        o,
+                      ) => `<li class="${o.done ? 'done' : ''}"><span class="g-check">${o.done ? '✓' : ''}</span>
+                        <div><b>${esc(o.text)}</b>${o.need > 1 ? `<small>${o.have}/${o.need}</small>${bar(o.have, o.need)}` : ''}</div></li>`,
+                    )
+                    .join('')}</ul>
+                  <p class="g-reward">${esc(st.reward)}</p>
+                </article>`
+              : `<div class="g-stage ${st.state}"><span class="g-check">${st.state === 'done' ? '✓' : i + 1}</span><span>${esc(st.name)}</span></div>`,
+          )
+          .join('')}
+        ${j.finished ? `<p class="g-lead"><b>${esc(t.journeyEnd)}</b></p>` : ''}`;
       return;
     }
     if (guideTab === 'lands') {
@@ -796,6 +858,116 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
     volPanel.classList.remove('open');
     volBtn.setAttribute('aria-expanded', 'false');
     openGuide(true);
+  });
+
+  // ---- Celebrations: a short film-like moment for real milestones ----
+  const momentEl = $('.moment');
+  const momentQueue: Moment[] = [];
+  const confetti = momentEl.querySelector('.m-confetti')!;
+  let momentTimer = 0;
+  const closeMoment = () => {
+    clearTimeout(momentTimer);
+    if (!momentEl.classList.contains('show')) return;
+    momentEl.classList.remove('show');
+    momentEl.setAttribute('aria-hidden', 'true');
+    window.setTimeout(() => {
+      momentQueue.shift();
+      showMoment();
+    }, 500);
+  };
+  const showMoment = () => {
+    const m = momentQueue[0];
+    if (!m) return;
+    momentEl.querySelector('.m-icon')!.innerHTML = m.icon;
+    momentEl.querySelector('.m-title')!.textContent = m.title;
+    momentEl.querySelector('.m-sub')!.textContent = m.sub;
+    momentEl.querySelector('.m-prize')!.textContent = m.prize ?? '';
+    confetti.innerHTML = Array.from({ length: 36 }, (_, i) => {
+      const hue = [44, 350, 200, 120, 280][i % 5];
+      const x = (i * 37) % 100;
+      const d = (i % 7) * 0.12;
+      const dur = 2.2 + ((i * 13) % 10) / 10;
+      return `<i style="left:${x}%;background:hsl(${hue},80%,62%);animation-delay:${d}s;animation-duration:${dur}s;--r:${(i * 47) % 360}deg"></i>`;
+    }).join('');
+    momentEl.classList.remove('show');
+    void (momentEl as HTMLElement).offsetWidth;
+    momentEl.classList.add('show');
+    momentEl.setAttribute('aria-hidden', 'false');
+    momentTimer = window.setTimeout(closeMoment, 4800);
+  };
+  momentEl.addEventListener('click', closeMoment);
+
+  // ---- Intro: a few illustrated scenes for a brand-new island ----
+  const introEl = $('.intro-film');
+  const introStage = introEl.querySelector('.i-stage')!;
+  const introText = introEl.querySelector('.i-text')!;
+  const introDots = introEl.querySelector('.i-dots')!;
+  let introStep = 0;
+  let introDone: (() => void) | null = null;
+  const showScene = () => {
+    const sc = INTRO_SCENES[introStep]!;
+    introStage.innerHTML = sc.art;
+    introText.textContent = sc.text();
+    introDots.innerHTML = INTRO_SCENES.map(
+      (_, i) => `<i class="${i === introStep ? 'on' : ''}"></i>`,
+    ).join('');
+    introEl.querySelector('.i-next')!.textContent =
+      introStep === INTRO_SCENES.length - 1 ? t.start : t.next;
+    introEl.classList.remove('scene');
+    void (introEl as HTMLElement).offsetWidth;
+    introEl.classList.add('scene');
+  };
+  const endIntro = () => {
+    introEl.classList.remove('show');
+    introEl.setAttribute('aria-hidden', 'true');
+    const d = introDone;
+    introDone = null;
+    d?.();
+  };
+  introEl.querySelector('.i-next')!.addEventListener('click', () => {
+    if (introStep >= INTRO_SCENES.length - 1) endIntro();
+    else {
+      introStep++;
+      showScene();
+    }
+  });
+  introEl.querySelector('.i-skip')!.addEventListener('click', endIntro);
+  function playIntro(done: () => void) {
+    clearTimeout(brandTimer);
+    brand.classList.add('gone');
+    introStep = 0;
+    introDone = done;
+    showScene();
+    introEl.classList.add('show');
+    introEl.setAttribute('aria-hidden', 'false');
+  }
+  $('.replay-intro').addEventListener('click', () => {
+    volPanel.classList.remove('open');
+    volBtn.setAttribute('aria-expanded', 'false');
+    playIntro(() => undefined);
+  });
+  // Restart: a second tap within a few seconds confirms.
+  const restartBtn = $('.restart-world');
+  let restartArmed = 0;
+  restartBtn.addEventListener('click', () => {
+    const label = restartBtn.querySelector('span')!;
+    if (restartArmed) {
+      clearTimeout(restartArmed);
+      restartArmed = 0;
+      restartBtn.classList.remove('armed');
+      label.textContent = t.restartWorld;
+      volPanel.classList.remove('open');
+      volBtn.setAttribute('aria-expanded', 'false');
+      opts.onRestart();
+      return;
+    }
+    restartBtn.classList.add('armed');
+    label.textContent = t.restartConfirm;
+    restartArmed = window.setTimeout(() => {
+      restartArmed = 0;
+      restartBtn.classList.remove('armed');
+      label.textContent = t.restartWorld;
+    }, 3500);
   });
 
   const openHerb = (open: boolean) => {
@@ -1013,6 +1185,13 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
       }
     },
     tool: () => tool,
+    celebrate(m) {
+      momentQueue.push(m);
+      if (momentQueue.length === 1) showMoment();
+    },
+    playIntro(done) {
+      playIntro(done);
+    },
     setGuide(v) {
       guideView = v;
       paintGuide();
@@ -1146,6 +1325,16 @@ export function createHud(root: HTMLElement, opts: HudOptions): Hud {
             <p class="q-text">${esc(v.goal)}</p>
             <p class="q-small">${esc(v.seeds)}${v.best !== null ? ` · ${esc(t.dailyBest(v.best))}` : ''}</p>
             <button class="pill" data-daily ${v.playing ? 'disabled' : ''}>${esc(v.best !== null ? t.dailyAgain : t.dailyPlay)}</button></article>`
+        : '';
+    },
+    setJourney(v) {
+      const key = JSON.stringify(v);
+      if (key === journeyKey) return;
+      journeyKey = key;
+      journeySlot.innerHTML = v
+        ? `<button class="wish journey-chip"><span class="j-step">${v.step}</span><span class="j-text"><b>${esc(v.name)}</b><small>${esc(v.next)}</small></span><span class="j-dots">${v.dots
+            .map((d) => `<i class="${d ? 'on' : ''}"></i>`)
+            .join('')}</span></button>`
         : '';
     },
     setLandChip(label) {

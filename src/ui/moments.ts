@@ -1,0 +1,6 @@
+/** Big pictures for the celebration moments. */
+export const MOMENT_ICON = {
+  stage: `<svg viewBox="0 0 80 80" aria-hidden="true"><path d="M14 70V12" stroke="#7a5a3c" stroke-width="4" stroke-linecap="round"/><path d="M16 14h40l-8 10 8 10H16z" fill="#e8574f"/><path d="M16 14h40l-8 10 8 10H16z" fill="url(#mflag)" opacity=".35"/><defs><linearGradient id="mflag" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><circle cx="56" cy="58" r="14" fill="#ffd66b"/><path d="M56 49l3 6 6 1-4.5 4 1 6.5L56 63l-5.5 3.5 1-6.5L47 56l6-1z" fill="#fff"/></svg>`,
+  level: `<svg viewBox="0 0 80 80" aria-hidden="true"><path d="M40 8l9 19 21 3-15 14 4 21-19-10-19 10 4-21L10 30l21-3z" fill="#ffd66b" stroke="#e0a930" stroke-width="2" stroke-linejoin="round"/><path d="M40 20l4 9 10 1.5-7 7 2 10-9-5-9 5 2-10-7-7 10-1.5z" fill="#fff3c4"/></svg>`,
+  land: `<svg viewBox="0 0 80 80" aria-hidden="true"><ellipse cx="40" cy="58" rx="34" ry="10" fill="#7fb2c8"/><path d="M14 56c8-14 18-18 26-18s20 6 28 18z" fill="#a9cf8f"/><path d="M28 46c4-8 10-12 16-12" stroke="#7aa865" stroke-width="3" fill="none"/><path d="M50 22v24h-14z" fill="#fff"/><path d="M52 26v20h10z" fill="#f2e9d8"/><path d="M34 46h30l-5 6H39z" fill="#9a5f3c"/><circle cx="64" cy="14" r="6" fill="#ffe08a"/></svg>`,
+};

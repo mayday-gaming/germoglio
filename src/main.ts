@@ -15,6 +15,8 @@ import {
 } from './i18n/herb';
 import { districtName, hoodText } from './i18n/hood';
 import { guideView } from './guide';
+import { objectiveText, stageName } from './i18n/journey';
+import { MOMENT_ICON } from './ui/moments';
 import { herbThumb } from './render/thumbs';
 import { challengeText, seasonalChip, seasonalNews } from './i18n/seasonal';
 import { challengeProgress, startChallenge, todaysChallenge } from './sim/challenge';
@@ -112,6 +114,8 @@ const hud = createHud(document.getElementById('hud')!, {
     }
     forgetWorld(sim.island.seedCode);
     loadIsland(sim.island.seedCode, true, true);
+    hud.dismissHint();
+    hud.playIntro(() => undefined);
   },
   onDaily: () => startDaily(),
   onLeaveDaily: () => leaveDaily(),
@@ -234,6 +238,12 @@ const returning = !!lastSeed();
 loadIsland(params.get('seed')?.toUpperCase() || lastSeed() || randomSeedCode(), true);
 // Only a first visit gets the big title; returning players go straight to their island.
 if (returning) hud.dismissHint();
+// A brand-new player gets the short animated introduction first.
+else
+  window.setTimeout(() => {
+    hud.dismissHint();
+    hud.playIntro(() => undefined);
+  }, 900);
 // Debug only: `?day=13&hour=21` jumps the clock (day 1-4 spring, 5-8 summer, 9-12 autumn, 13-16 winter).
 if (params.has('day') || params.has('hour')) {
   sim.tick = tickFor(Number(params.get('day')) || 1, (Number(params.get('hour')) || 9) / 24);
@@ -655,7 +665,12 @@ startLoop({
           const gifts = Object.entries(e.gift)
             .map(([k, n]) => `${n} ${seedName(k as keyof typeof SEEDS).toLowerCase()}`)
             .join(', ');
-          hud.announce(t.levelUp(levelTitle(e.level)), t.gifts(gifts));
+          hud.celebrate({
+            title: t.levelMoment(e.level),
+            sub: t.levelUp(levelTitle(e.level)),
+            icon: MOMENT_ICON.level,
+            prize: t.gifts(gifts),
+          });
           hud.setPouch(sim.pouch);
           audio.happening('legendary');
           const unlocked = Object.keys(e.gift).find((k) => t.unlock[k]);
@@ -682,6 +697,18 @@ startLoop({
           hud.announce(t.dailyDone, t.dailyScore(e.left, best));
           audio.happening('legendary');
           sim.director.force('fireworks');
+        } else if (e.type === 'stageDone') {
+          const next = sim.journey.current;
+          hud.celebrate({
+            title: stageName(e.stage.id),
+            sub: `${t.stageDone} ${next ? t.nextStage(stageName(next.id)) : t.journeyEnd}`,
+            icon: MOMENT_ICON.stage,
+            prize: `+${e.stage.stars} ★ · ${Object.entries(e.stage.gift)
+              .map(([k, n]) => `${n} ${seedName(k as SeedKind).toLowerCase()}`)
+              .join(', ')}`,
+          });
+          audio.happening('legendary');
+          hud.setPouch(sim.pouch);
         } else if (e.type === 'expeditionReady') {
           audio.happening('rare');
         } else if (e.type === 'boatArrived') {
@@ -695,7 +722,12 @@ startLoop({
           hud.toast(t.traded);
         } else if (e.type === 'wonder') {
           if (e.first) {
-            hud.announce(wonderFound(e.wonder.id), wonderEffect(e.wonder.id));
+            hud.celebrate({
+              title: t.wonderMoment,
+              sub: wonderName(e.wonder.id),
+              icon: WONDER_ICON[e.wonder.id],
+              prize: wonderEffect(e.wonder.id),
+            });
             audio.happening('legendary');
           } else hud.caption(wonderFound(e.wonder.id));
         } else if (e.type === 'wonderGift') {
@@ -756,7 +788,12 @@ startLoop({
           const gifts = Object.entries(e.gift)
             .map(([k, n]) => `${n} ${seedName(k as keyof typeof SEEDS).toLowerCase()}`)
             .join(', ');
-          hud.announce(t.newLand(biomeName(e.biome)), t.gifts(gifts));
+          hud.celebrate({
+            title: t.landMoment,
+            sub: t.newLand(biomeName(e.biome)),
+            icon: MOMENT_ICON.land,
+            prize: t.gifts(gifts),
+          });
           hud.setPouch(sim.pouch);
         }
       }
@@ -795,6 +832,17 @@ startLoop({
       }
       hud.updateTrade(tradeView());
       hud.setLandChip(!sim.challenge && sim.expeditionReady ? t.expeditionReady : null);
+      const js = sim.journey.current;
+      if (js && !sim.challenge) {
+        const prog = sim.journey.progress();
+        const nextObj = js.objectives.findIndex((_, k) => prog[k]![0] < prog[k]![1]);
+        hud.setJourney({
+          step: sim.journey.stage + 1,
+          name: stageName(js.id),
+          next: nextObj >= 0 ? objectiveText(js.objectives[nextObj]!) : t.stageDone,
+          dots: prog.map(([a, b]) => a >= b),
+        });
+      } else hud.setJourney(null);
       hud.setGuide(guideView(sim));
       const sa = sim.seasons.active;
       hud.setSeasonal(

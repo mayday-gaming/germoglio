@@ -21,6 +21,7 @@ import { HAPPY_POLLEN, Neighbourhood, type DistrictName, type HoodState } from '
 import { Seasons, DROUGHT_THIRST, type SeasonalKind, type SeasonsState } from './seasons';
 import { challengeMet, type ChallengeGoal } from './challenge';
 import { planExpedition } from './expedition';
+import { Journey, type JourneyState, type Stage } from './journey';
 import { Harbor, type HarborState, type Offer, type Visit } from './harbor';
 import { CRYSTAL_BOOST, Wonders, type Wonder, type WondersState } from './wonders';
 import {
@@ -160,7 +161,8 @@ export type SimEvent =
       ok: boolean;
     }
   | { type: 'challengeDone'; left: number }
-  | { type: 'expeditionReady' };
+  | { type: 'expeditionReady' }
+  | { type: 'stageDone'; index: number; stage: Stage };
 
 export type PlantResult = 'ok' | 'stack' | 'occupied' | 'water' | 'soil' | 'empty' | 'notReady';
 
@@ -192,6 +194,7 @@ export interface SimSave {
   wonders?: WondersState;
   harbor?: HarborState;
   seasons?: SeasonsState;
+  journey?: JourneyState;
   stats?: Stats;
 }
 
@@ -324,6 +327,8 @@ export class Sim {
   harbor: Harbor;
   /** Drought, storm surge and winter festival. */
   seasons: Seasons;
+  /** The path of stages. */
+  journey: Journey;
   /** Set for the daily challenge: a small island with counted seeds and one goal. */
   challenge: ChallengeGoal | null = null;
   challengeDone = false;
@@ -353,6 +358,7 @@ export class Sim {
     this.wonders = new Wonders(this);
     this.harbor = new Harbor(this);
     this.seasons = new Seasons(this);
+    this.journey = new Journey(this);
   }
 
   idx(gx: number, gy: number) {
@@ -712,6 +718,7 @@ export class Sim {
         this.seasons.update();
         this.checkReveal();
         this.village.update();
+        this.journey.update();
       }
     }
   }
@@ -1234,6 +1241,7 @@ export class Sim {
       wonders: this.wonders.save(),
       harbor: this.harbor.save(),
       seasons: this.seasons.save(),
+      journey: this.journey.save(),
       stats: { ...this.stats },
       savedAt: Date.now(),
     };
@@ -1282,6 +1290,11 @@ export class Sim {
     if (raw.v === 3 && raw.stats) this.stats = { ...this.stats, ...raw.stats };
     this.dirty = true;
     this.refreshForms();
+    if (raw.v === 3 && raw.journey) this.journey.load(raw.journey);
+    else {
+      this.hood.update();
+      this.journey.skipDone();
+    }
     this.events = [];
     // Let moisture settle instantly to the loaded state.
     for (let k = 0; k < 40; k++) this.updateMoisture(0.25, false);
